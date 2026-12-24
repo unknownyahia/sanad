@@ -1,0 +1,131 @@
+{{define "top"}}
+{{- $v := .}}
+{{- with .Data}}
+<div data-part="live"{{if .Live}} data-every="5"{{end}}>
+<div class="head">
+  <div class="say">
+    <div class="title"><h1>{{.Name}}</h1>{{template "state" .Health.Status}}</div>
+    <p class="big"><span class="lead">{{.Verdict}}{{if and .Verdict .Message}} {{end}}{{.Message}}</span>
+      {{- if and (ne .Lifecycle "archived") (not .Health.Observed.IsZero)}} <span class="soft">Checked {{ago .Health.Observed}}.</span>{{end}}</p>
+    {{- if .Next}}
+    <p><strong>Next step:</strong> {{.Next}}</p>
+    {{- end}}
+  </div>
+  <div class="ask">
+    {{- if .Same}}
+    <a class="button" href="{{at "operations" .Open.ID}}">Follow this request</a>
+    <p>Open request: {{.Open.Type}}. No other one can begin before it has ended.</p>
+    {{- else if .Open}}
+    <p>No other request can begin before the open one has ended.</p>
+    {{- else if eq .Lifecycle "archived"}}
+    <p>The app is archived, and its name is free for <a href="{{at "tenants" .Tenant "new"}}">a new one</a>.</p>
+    {{- else if not ($v.May "developer" "maintainer")}}
+    <p>Your role only lets you read.</p>
+    {{- else if ne .Lifecycle "active"}}
+    {{- else if $v.May "developer"}}
+    <div class="buttons">
+      <a class="button" href="{{at "tenants" .Tenant "apps" .Name "change"}}">Change it</a>
+      <a class="button second" href="{{at "tenants" .Tenant "apps" .Name "history"}}">Roll it back</a>
+    </div>
+    <p>Each of these is a request. Somebody else approves it in the forge, and nothing changes in the cluster before that.</p>
+    {{- else}}
+    <p>Only a developer can change an app or roll it back.</p>
+    {{- end}}
+  </div>
+</div>
+{{- with .Chain}}
+<section class="sanad" aria-labelledby="sanad">
+  <div class="heading"><h2 id="sanad">{{if or (not $.Data.Serving) (eq $.Data.Serving $.Data.Desired)}}The sanad of this version{{else}}The sanad of the wanted version{{end}}</h2><p>{{.Day}}, times in UTC</p></div>
+  {{template "chain" .}}
+</section>
+{{- end}}
+{{- if and .Open (not .Same)}}
+{{- with .Open}}
+<section class="waiting" aria-labelledby="now">
+  <h2 id="now">Open request: {{.Type}}</h2>
+  <ul class="open">
+    <li>
+      {{template "way" (small .)}}
+      <div class="what">
+        <p class="lead">{{.Message}}</p>
+        <p><strong>Next step:</strong> {{.Next}}</p>
+        <p><a href="{{at "operations" .ID}}">Follow this request</a>{{if and .Reviewable ($v.May "maintainer") (ne .By $v.Name)}} or <a href="{{.Review}}">review it in the forge</a>{{end}}.</p>
+      </div>
+      {{template "state" .State}}
+      <p class="when">{{.By}}, {{template "minute" .Created}}</p>
+    </li>
+  </ul>
+</section>
+{{- end}}
+{{- end}}
+</div>
+{{- end}}
+{{end}}
+
+{{define "content"}}
+{{- $v := .}}
+{{- with .Data}}
+<div class="columns">
+<div class="wider">
+<div data-part="releases">
+<section aria-labelledby="releases">
+  <h2 id="releases">Last releases</h2>
+  {{- if .Releases}}
+  {{template "releases" (releases $v .Name .Serving false .Releases)}}
+  <p><a href="{{at "tenants" .Tenant "apps" .Name "history"}}">All releases of {{.Name}}</a></p>
+  {{- else}}
+  <p class="empty">Nothing was released yet.</p>
+  {{- end}}
+</section>
+</div>
+<div data-part="recent">
+<section aria-labelledby="recent">
+  <h2 id="recent">Last operations</h2>
+  {{template "operations" (operations $v .Recent)}}
+  <p><a href="{{at "tenants" .Tenant "operations"}}?application={{.Name}}">All operations of {{.Name}}</a></p>
+</section>
+</div>
+</div>
+<div class="narrower">
+<div data-part="health">
+<section aria-labelledby="health">
+  <h2 id="health">Health</h2>
+  <dl class="facts">
+    <div><dt>Last seen</dt><dd>{{template "seen" .Health.Observed}}</dd></div>
+    <div><dt>Pods</dt><dd>{{template "pods" .Health}}{{if .Health.Replicas}} available{{end}}</dd></div>
+    <div><dt>Release that serves</dt><dd class="code">{{if .Serving}}{{.Serving}}{{else}}<span class="none">{{.Serves}}</span>{{end}}{{if and .Serving (ne .Serving .Desired)}} <strong>This is not the wanted one.</strong>{{end}}</dd></div>
+    <div><dt>Wanted release</dt><dd class="code">{{if .Desired}}{{.Desired}}{{else}}<span class="none">none is approved yet</span>{{end}}</dd></div>
+    <div><dt>Life of the app</dt><dd>{{.Lifecycle}}</dd></div>
+  </dl>
+</section>
+</div>
+<div data-part="values">
+<section aria-labelledby="values">
+  <h2 id="values">Configuration of the wanted release</h2>
+  {{- if .Rows}}
+  {{template "values" .Rows}}
+  {{- else}}
+  <p class="empty">{{if eq .Lifecycle "archived"}}No release of it was ever approved.{{else}}There is none before the first release is approved.{{end}}</p>
+  {{- end}}
+</section>
+</div>
+<div data-part="life">
+{{- if and (not .Open) (or (eq .Lifecycle "active") (eq .Lifecycle "retired")) ($v.May "developer" "maintainer") -}}
+<section aria-labelledby="life">
+  <h2 id="life">{{if eq .Lifecycle "active"}}Remove it{{else}}Set its name free{{end}}</h2>
+  {{- if not ($v.May "maintainer")}}
+  <p>Only a maintainer can decommission or archive an app.</p>
+  {{- else if eq .Lifecycle "active"}}
+  <p>Decommissioning removes it from the cluster for good. Its name stays reserved.</p>
+  <p><a class="button danger" href="{{at "tenants" .Tenant "apps" .Name "decommission"}}">Decommission it</a></p>
+  {{- else}}
+  <p>Archiving ends its life, and its name becomes free.</p>
+  <p><a class="button danger" href="{{at "tenants" .Tenant "apps" .Name "archive"}}">Archive it</a></p>
+  {{- end}}
+</section>
+{{- end -}}
+</div>
+</div>
+</div>
+{{- end}}
+{{end}}

@@ -1,0 +1,82 @@
+[
+ {
+  "cohort": "leader",
+  "attempts": 5,
+  "correct": 5,
+  "failed": 0,
+  "median": 16.8388,
+  "p95": 18.6061,
+  "max": 18.6061,
+  "p95_interval": [
+   16.8388,
+   18.6061
+  ],
+  "mean_of_correct": 16.91768,
+  "limit": {
+   "attempts": 5,
+   "each": 60
+  },
+  "broken": [],
+  "kept": true
+ },
+ {
+  "cohort": "pod",
+  "attempts": 5,
+  "correct": 5,
+  "failed": 0,
+  "median": 7.3551,
+  "p95": 8.3612,
+  "max": 8.3612,
+  "p95_interval": [
+   7.3551,
+   8.3612
+  ],
+  "mean_of_correct": 6.1707,
+  "limit": {
+   "attempts": 5,
+   "each": 60
+  },
+  "broken": [],
+  "kept": true
+ },
+ {
+  "cohort": "worker",
+  "attempts": 3,
+  "correct": 3,
+  "failed": 0,
+  "median": 351.0432,
+  "p95": 352.0448,
+  "max": 352.0448,
+  "p95_interval": [
+   349.6668,
+   352.0448
+  ],
+  "mean_of_correct": 350.91826666666674,
+  "limit": {
+   "attempts": 3,
+   "each": 420
+  },
+  "broken": [],
+  "kept": true
+ },
+ {
+  "cohort": "load",
+  "attempts": 5,
+  "correct": 5,
+  "failed": 0,
+  "median": 50.2366,
+  "p95": 80.2331,
+  "max": 80.2331,
+  "p95_interval": [
+   50.2366,
+   80.2331
+  ],
+  "mean_of_correct": 53.455079999999995,
+  "limit": {
+   "attempts": 5,
+   "each": 180
+  },
+  "broken": [],
+  "kept": true
+ }
+]

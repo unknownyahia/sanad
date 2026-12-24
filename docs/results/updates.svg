@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 292" width="860" height="292" role="img" aria-labelledby="t" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+<title id="t">Where the time of an update goes, from the approved merge, in the median</title>
+<rect width="860" height="292" fill="#ffffff"/>
+<text x="16" y="24" font-size="15" font-weight="600" fill="#191919">Where the time of an update goes, from the approved merge</text>
+<rect x="16" y="39" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="32" y="48" fill="#666666">Argo CD sees the merge</text>
+<rect x="201.6" y="39" width="10" height="10" rx="2" fill="#f47230"/>
+<text x="217.6" y="48" fill="#666666">The objects are in the cluster</text>
+<rect x="421.79999999999995" y="39" width="10" height="10" rx="2" fill="#00b894"/>
+<text x="437.79999999999995" y="48" fill="#666666">All new Pods serve</text>
+<rect x="577.0" y="39" width="10" height="10" rx="2" fill="#f2a600"/>
+<text x="593.0" y="48" fill="#666666">The platform has proved it</text>
+<line x1="190.0" x2="190.0" y1="68" y2="262" stroke="#e4e4e4"/>
+<text x="190.0" y="280" text-anchor="middle" fill="#666666">0 s</text>
+<line x1="320.0" x2="320.0" y1="68" y2="262" stroke="#e4e4e4"/>
+<text x="320.0" y="280" text-anchor="middle" fill="#666666">10 s</text>
+<line x1="450.0" x2="450.0" y1="68" y2="262" stroke="#e4e4e4"/>
+<text x="450.0" y="280" text-anchor="middle" fill="#666666">20 s</text>
+<line x1="580.0" x2="580.0" y1="68" y2="262" stroke="#e4e4e4"/>
+<text x="580.0" y="280" text-anchor="middle" fill="#666666">30 s</text>
+<line x1="710.0" x2="710.0" y1="68" y2="262" stroke="#e4e4e4"/>
+<text x="710.0" y="280" text-anchor="middle" fill="#666666">40 s</text>
+<text x="176" y="86" text-anchor="end" fill="#191919">Through the platform</text>
+<text x="176" y="101" text-anchor="end" fill="#666666" font-size="12">image already there</text>
+<path d="M190.0 78H444.2V98H190.0Z" fill="#257de0"><title>Through the platform, image already there. Argo CD sees the merge: 19.6 s</title></path>
+<path d="M446.2 78H447.2V98H446.2Z" fill="#f47230"><title>Through the platform, image already there. The objects are in the cluster: 0.1 s</title></path>
+<path d="M447.4 78H545.3V98H447.4Z" fill="#00b894"><title>Through the platform, image already there. All new Pods serve: 7.7 s</title></path>
+<path d="M547.3 78H550.8V98H547.3Z" fill="#f2a600"><title>Through the platform, image already there. The platform has proved it: 0.3 s</title></path>
+<text x="558.8" y="93" fill="#191919" stroke="#ffffff" stroke-width="4" paint-order="stroke"><tspan font-weight="600">27.8 s</tspan><tspan fill="#666666" dx="8">p95 32.6 s</tspan></text>
+<text x="176" y="132" text-anchor="end" fill="#191919">Plain Kubernetes</text>
+<text x="176" y="147" text-anchor="end" fill="#666666" font-size="12">image already there</text>
+<path d="M190.0 124H289.5a4 4 0 0 1 4 4V140a4 4 0 0 1 -4 4H190.0Z" fill="#00b894"><title>Plain Kubernetes, image already there. All new Pods serve: 8.0 s</title></path>
+<text x="301.5" y="139" fill="#191919" stroke="#ffffff" stroke-width="4" paint-order="stroke"><tspan font-weight="600">8.0 s</tspan><tspan fill="#666666" dx="8">p95 8.8 s</tspan></text>
+<text x="176" y="178" text-anchor="end" fill="#191919">Through the platform</text>
+<text x="176" y="193" text-anchor="end" fill="#666666" font-size="12">image to be fetched</text>
+<path d="M190.0 170H444.2V190H190.0Z" fill="#257de0"><title>Through the platform, image to be fetched. Argo CD sees the merge: 19.6 s</title></path>
+<path d="M446.2 170H447.2V190H446.2Z" fill="#f47230"><title>Through the platform, image to be fetched. The objects are in the cluster: 0.1 s</title></path>
+<path d="M447.9 170H544.3V190H447.9Z" fill="#00b894"><title>Through the platform, image to be fetched. All new Pods serve: 7.6 s</title></path>
+<path d="M546.3 170H604.8a4 4 0 0 1 4 4V186a4 4 0 0 1 -4 4H546.3Z" fill="#f2a600"><title>Through the platform, image to be fetched. The platform has proved it: 4.9 s</title></path>
+<text x="616.8" y="185" fill="#191919" stroke="#ffffff" stroke-width="4" paint-order="stroke"><tspan font-weight="600">32.2 s</tspan><tspan fill="#666666" dx="8">p95 32.6 s</tspan></text>
+<text x="176" y="224" text-anchor="end" fill="#191919">Plain Kubernetes</text>
+<text x="176" y="239" text-anchor="end" fill="#666666" font-size="12">image to be fetched</text>
+<path d="M190.0 216H290.7a4 4 0 0 1 4 4V232a4 4 0 0 1 -4 4H190.0Z" fill="#00b894"><title>Plain Kubernetes, image to be fetched. All new Pods serve: 8.1 s</title></path>
+<text x="302.7" y="231" fill="#191919" stroke="#ffffff" stroke-width="4" paint-order="stroke"><tspan font-weight="600">8.1 s</tspan><tspan fill="#666666" dx="8">p95 8.9 s</tspan></text>
+</svg>

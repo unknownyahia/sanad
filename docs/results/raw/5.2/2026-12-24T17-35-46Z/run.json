@@ -1,0 +1,21 @@
+{
+  "check": "5.2",
+  "purpose": "campaign",
+  "started_at": "2026-12-24T17:35:46Z",
+  "finished_at": "2026-12-24T17:44:13Z",
+  "environment": {
+    "computer": "Intel(R) Core(TM) Ultra 7 155H, 8 threads",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "memory_mb": 10955,
+    "versions_lock_sha256": "83a31382200a992abcb5d00bb2d14763d2b5202c1a0fd94b295357d5f5d8bcaa"
+  },
+  "command": "lab/venv/bin/python -B tests/m5/m5_02_faults.py",
+  "exit_code": 1,
+  "expected": "every check passes",
+  "observed": "5 of 7 checks passed in 507 s",
+  "skipped": [],
+  "result": "failed",
+  "lowest_available_memory_mb": 6336,
+  "files_with_secrets_removed": 0,
+  "commit_before_publication": "24cd8944a7fc8a0d098accf241c2ef270ee5c46f"
+}

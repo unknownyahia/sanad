@@ -1,0 +1,140 @@
+# Admission rules. They run inside the API server, so no policy engine is needed.
+# docs/design.md explains the two decisions behind them, Life of an app and Security.
+#
+# Two ConfigMaps feed the rules. Only the merge service writes them, after it has
+# written the same decision to the recovery ledger:
+#   app-lifecycles in each tenant namespace.
+#     Key: lifecycle ID. Value: "<app name>:<active|retired|archived>".
+#   image-decisions in platform-system.
+#     Key: the 64 hex digits of a digest. Value: approved or revoked. A digest is
+#     approved once its signature has been verified, and an unlisted one is refused.
+# If either map is missing, matching writes are refused.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: application-lifecycle.sanad.internal
+spec:
+  failurePolicy: Fail
+  paramKind: {apiVersion: v1, kind: ConfigMap}
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [sanad.internal]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [applications]
+  variables:
+    # Finalizer and label updates, and Argo CD re-applying the same spec, change nothing.
+    - name: sameSpec
+      expression: request.operation == 'UPDATE' && object.spec == oldObject.spec
+    - name: registered
+      expression: "has(params.data) && object.spec.lifecycle.id in params.data ? params.data[object.spec.lifecycle.id] : 'unregistered'"
+  validations:
+    - expression: >-
+        variables.sameSpec
+        || request.userInfo.username == 'system:serviceaccount:' + request.namespace + ':tenant-sync'
+        || 'platform:break-glass' in request.userInfo.groups
+      message: only this tenant's sync account may change an Application spec
+      reason: Forbidden
+    - expression: >-
+        variables.sameSpec
+        || variables.registered == object.metadata.name + (object.spec.lifecycle.state == 'Active' ? ':active' : ':retired')
+      messageExpression: >-
+        'lifecycle ' + object.spec.lifecycle.id + ' is ' + variables.registered + ' and does not admit a spec that is ' + object.spec.lifecycle.state
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: application-lifecycle.sanad.internal
+spec:
+  policyName: application-lifecycle.sanad.internal
+  validationActions: [Deny, Audit]
+  paramRef: {name: app-lifecycles, parameterNotFoundAction: Deny}   # read from the request's namespace
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: application-image.sanad.internal
+spec:
+  failurePolicy: Fail
+  paramKind: {apiVersion: v1, kind: ConfigMap}
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [sanad.internal]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [applications]
+  variables:
+    - name: digest
+      expression: object.spec.image.split('@sha256:')[1]
+    - name: decision
+      expression: "has(params.data) && variables.digest in params.data ? params.data[variables.digest] : 'not approved'"
+  validations:
+    - expression: >-
+        object.spec.lifecycle.state == 'Decommissioned'
+        || (request.operation == 'UPDATE' && object.spec == oldObject.spec)
+        || variables.decision == 'approved'
+      messageExpression: "'the image digest is ' + variables.decision + '; request a release with an approved digest'"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: application-image.sanad.internal
+spec:
+  policyName: application-image.sanad.internal
+  validationActions: [Deny, Audit]
+  paramRef: {name: image-decisions, namespace: platform-system, parameterNotFoundAction: Deny}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: pod-image.sanad.internal
+spec:
+  failurePolicy: Fail
+  paramKind: {apiVersion: v1, kind: ConfigMap}
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image)
+        + (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : [])
+        + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers.map(c, c.image) : [])
+    - name: oldImages
+      expression: >-
+        request.operation == 'CREATE' ? [] :
+        oldObject.spec.containers.map(c, c.image)
+        + (has(oldObject.spec.initContainers) ? oldObject.spec.initContainers.map(c, c.image) : [])
+        + (has(oldObject.spec.ephemeralContainers) ? oldObject.spec.ephemeralContainers.map(c, c.image) : [])
+    # A Pod that is already running keeps working. Only images new to the Pod are checked.
+    - name: newImages
+      expression: variables.images.filter(i, !(i in variables.oldImages))
+  validations:
+    - expression: >-
+        variables.newImages.all(i, i.startsWith('localhost:5001/approved/')
+        && i.matches('^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'))
+      message: use an image from the approved registry, pinned by digest
+      reason: Forbidden
+    - expression: >-
+        variables.newImages.all(i, has(params.data) && i.contains('@sha256:')
+        && i.split('@sha256:')[1] in params.data && params.data[i.split('@sha256:')[1]] == 'approved')
+      message: every image digest must be approved, and not revoked
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: pod-image.sanad.internal
+spec:
+  policyName: pod-image.sanad.internal
+  validationActions: [Deny, Audit]
+  paramRef: {name: image-decisions, namespace: platform-system, parameterNotFoundAction: Deny}
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - {key: sanad.internal/tenant, operator: Exists}

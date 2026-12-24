@@ -1,0 +1,25 @@
+{{define "top"}}
+<div class="head">
+  <div class="say">
+    <h1>{{.Title}}</h1>
+    <p class="big">What was changed in the settings, tenants, roles and images, newest first. <span class="soft">Nobody can change or delete an entry.</span></p>
+  </div>
+  {{template "between" .}}
+</div>
+{{end}}
+
+{{define "content"}}
+{{- with .Data}}
+{{- if .Items}}
+{{template "table" "Changes"}}
+<table>
+  <thead><tr><th scope="col">Time</th><th scope="col">By</th><th scope="col">Change</th><th scope="col">Tenant</th><th scope="col">Person</th><th scope="col">Values</th><th scope="col">Reason</th></tr></thead>
+  <tbody>{{range .Items}}<tr><td class="brief">{{template "time" .At}}</td><td>{{.Actor}}</td><td>{{.Title}}</td><td>{{.Tenant}}</td><td>{{.Person}}</td><td class="code">{{.Values}}</td><td>{{.Comment}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{- else}}
+<p class="empty">Nothing was found.</p>
+{{- end}}
+{{template "more" .}}
+{{- end}}
+{{end}}

@@ -1,0 +1,5 @@
+# How the probes ask. An answer other than 2xx counts as no answer.
+modules:
+  http: {prober: http, timeout: 5s, http: {preferred_ip_protocol: ip4, follow_redirects: false}}
+  cluster: {prober: http, timeout: 5s, http: {preferred_ip_protocol: ip4, tls_config: {ca_file: /etc/sanad/cluster-ca.crt}}}
+  tcp: {prober: tcp, timeout: 5s, tcp: {preferred_ip_protocol: ip4}}

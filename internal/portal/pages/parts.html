@@ -1,0 +1,178 @@
+{{define "sign" -}}
+<svg class="sign" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+{{- if eq . "good"}}<path d="M3 8.5l3.2 3.2L13 4.8"/>
+{{- else if eq . "busy"}}<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2v3h-3"/>
+{{- else if eq . "wait"}}<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.4"/>
+{{- else if eq . "bad"}}<path d="M8 2.2L14.2 13H1.8zM8 6.4v3M8 11.2v.2"/>
+{{- else if eq . "unknown"}}<path d="M5.6 6a2.4 2.4 0 1 1 3.4 2.2c-.7.3-1 .8-1 1.5M8 12v.2"/>
+{{- else}}<path d="M4 8h8"/>{{end -}}
+</svg>
+{{- end}}
+
+{{/* The state as one word, always with a sign beside the color. */}}
+{{define "state" -}}
+<span class="state {{tone .}}">{{template "sign" (tone .)}}{{.}}</span>
+{{- end}}
+
+{{/* The five rings from a request to the Pods that run it. style.css joins them. */}}
+{{define "chain" -}}
+<ol class="chain {{.Tone}}">
+  {{- range .Rings}}
+  <li class="{{.State}}"{{if eq .State "now"}} aria-current="step"{{end}}>
+    {{- if eq .State "later"}}<strong>{{.Name}}</strong><span>{{.Who}}</span>
+    {{- else}}<span>{{.Name}}</span><strong>{{.Who}}</strong><span>{{.When}}</span>{{end}}
+    {{- with .Ref}}{{if .Word}}<span class="ref">{{if .To}}<a href="{{.To}}">{{end}}{{.Word}}{{with .ID}} {{template "id" .}}{{end}}{{if .To}}</a>{{end}}</span>{{end}}{{end}}
+    <span class="hidden">({{if eq .State "now"}}here it is now{{else if eq .State "ended"}}here it has ended{{else if eq .State "later"}}not yet{{else}}done{{end}})</span>
+  </li>
+  {{- end}}
+</ol>
+{{- end}}
+
+{{/* The same chain as a small sign for lists. */}}
+{{define "way" -}}
+<svg class="way" viewBox="0 0 118 16" role="img" aria-label="{{.Says}}" focusable="false">
+{{- range .Marks}}<rect class="{{.Look}}" x="{{.X}}" {{if eq .Look "later"}}y="2" width="19" height="12" rx="6"{{else}}y="1.5" width="27" height="13" rx="6.5"{{end}}/>{{end -}}
+</svg>
+{{- end}}
+
+{{/* The end of an ID tells two of them apart. Whoever copies it gets all of it. */}}
+{{define "id"}}<span class="code">{{with tail .}}{{if .Front}}<span class="cut">{{.Front}}</span>{{end}}{{.Back}}{{end}}</span>{{end}}
+
+{{define "time" -}}
+{{if .IsZero}}<span class="none">not yet</span>{{else}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}">{{.UTC.Format "2 Jan 2006, 15:04:05"}} UTC</time>{{end}}
+{{- end}}
+
+{{/* For lists, whose heading says that the times are in UTC. */}}
+{{define "minute" -}}
+<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.UTC.Format "2 Jan 2006, 15:04:05"}} UTC">{{minute .}}</time>
+{{- end}}
+
+{{/* A state of an app is worth nothing without the time of the look. */}}
+{{define "seen" -}}
+{{if .IsZero}}<span class="none">never</span>{{else}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}">{{ago .}}</time> <span class="exact">({{.UTC.Format "2 Jan 2006, 15:04:05"}} UTC)</span>{{end}}
+{{- end}}
+
+{{define "pods" -}}
+{{with boxes .}}<span class="pods" aria-hidden="true">{{range .}}<b{{if not .}} class="missing"{{end}}></b>{{end}}</span>{{end}}{{.Pods}}
+{{- end}}
+
+{{/* A table can be wider than a small screen. Whoever has no mouse needs the focus on it to move it. */}}
+{{define "table"}}<div class="wide" tabindex="0" role="region" aria-label="{{.}}">{{end}}
+
+{{define "token"}}<input type="hidden" name="token" value="{{.Token}}">{{end}}
+
+{{define "operations" -}}
+{{template "table" "Operations"}}
+<table class="rows">
+  <thead><tr><th scope="col">Request</th><th scope="col">State</th><th scope="col">By</th><th scope="col">Sent (UTC)</th></tr></thead>
+  <tbody>
+  {{- $may := .May}}{{$name := .Name}}
+  {{- range .Items}}
+  <tr>
+    <th scope="row"><a href="{{at "operations" .ID}}">{{.Type}} {{.App}}</a></th>
+    <td class="whole">{{template "state" .State}}<p>{{.Message}}</p>
+      {{- if and $may .Reviewable (ne .By $name)}}<p><a href="{{.Review}}">Review {{.Type}} {{.App}} in the forge</a></p>{{end}}</td>
+    <td>{{.By}}</td>
+    <td class="brief end">{{template "minute" .Created}}</td>
+  </tr>
+  {{- end}}
+  </tbody>
+</table>
+</div>
+{{- end}}
+
+{{/* The requests that have not ended, with how far each one is. */}}
+{{define "open" -}}
+<ul class="open">
+  {{- $may := .May}}{{$name := .Name}}
+  {{- range .Items}}
+  <li>
+    {{template "way" (small .)}}
+    <div class="what">
+      <p><a href="{{at "operations" .ID}}">{{.Type}} {{.App}}</a></p>
+      <p>{{.Message}}</p>
+      {{- if and $may .Reviewable (ne .By $name)}}
+      <p><a href="{{.Review}}">Review {{.Type}} {{.App}} in the forge</a></p>
+      {{- end}}
+    </div>
+    {{template "state" .State}}
+    <p class="when">{{.By}}, {{template "minute" .Created}}</p>
+  </li>
+  {{- end}}
+</ul>
+{{- end}}
+
+{{define "releases" -}}
+{{template "table" "Releases"}}
+<table class="rows releases">
+  <thead><tr><th scope="col">Release</th><th scope="col">State</th><th scope="col">Image</th><th scope="col">Requested (UTC)</th>{{if .Full}}<th scope="col">Verified (UTC)</th>{{end}}<th scope="col">Rollback</th></tr></thead>
+  <tbody>
+  {{- $app := .App}}{{$tenant := .Tenant}}{{$may := .May}}{{$serving := .Serving}}{{$full := .Full}}
+  {{- range .Items}}
+  <tr>
+    <th scope="row"><a href="{{at "operations" .Operation}}">{{template "id" .ID}}</a></th>
+    <td class="end">{{template "state" .State}}</td>
+    <td class="code whole">{{own .Image}}</td>
+    <td class="brief" data-name="Requested">{{template "minute" .Created}}</td>
+    {{- if $full}}
+    <td class="brief" data-name="Verified">{{template "verified" .}}</td>
+    {{- end}}
+    <td class="brief end">{{if .Eligible}}{{if $may}}<a href="{{at "tenants" $tenant "apps" $app "rollback"}}?to={{.ID}}">Roll back<span class="hidden"> to {{.ID}}</span></a>{{else}}possible{{end}}{{else if eq .ID $serving}}<strong class="proven">Serves now</strong>{{else}}<span class="none">not possible</span>{{end}}</td>
+  </tr>
+  {{- end}}
+  </tbody>
+</table>
+</div>
+{{- end}}
+
+{{/* A release that has ended without being ready is not verified later either. */}}
+{{define "verified"}}{{if not .Verified.IsZero}}{{template "minute" .Verified}}{{else if over .State}}<span class="none">no</span>{{else}}<span class="none">not yet</span>{{end}}{{end}}
+
+{{define "more" -}}
+{{if or .More .First}}
+<nav class="parts" aria-label="Parts of the list">
+  {{if .First}}<a href="{{.First}}">Back to the beginning</a>{{end}}
+  {{if .More}}<a href="{{.More}}">Show the next ones</a>{{end}}
+</nav>
+{{end}}
+{{- end}}
+
+{{define "values" -}}
+{{template "table" "Values"}}
+<table class="values">
+  <thead><tr><th scope="col">Setting</th><th scope="col">Value</th></tr></thead>
+  <tbody>{{range .}}<tr><th scope="row">{{.Label}}</th><td class="code">{{template "value" .Value}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{- end}}
+
+{{/* Twelve characters of a digest tell two images apart. The rest is there as well, like the front of an ID. */}}
+{{define "value"}}{{with digest .}}{{.Front}}{{if .Back}}<span class="cut">{{.Back}}</span>{{end}}{{end}}{{end}}
+
+{{define "wrong"}}<p class="mistake" id="{{.ID}}-mistake">{{template "sign" "bad"}}{{.Mistake}}</p>{{end}}
+
+{{define "input" -}}
+<div class="field{{if .Mistake}} wrong{{end}}{{if .Number}} short{{end}}">
+  <label for="{{.ID}}">{{.Label}}</label>
+  {{if .Help}}<p class="help" id="{{.ID}}-help">{{.Help}}</p>{{end}}
+  {{if .Mistake}}{{template "wrong" .}}{{end}}
+  <input type="text" id="{{.ID}}" name="{{.ID}}" value="{{.Value}}" autocomplete="off" spellcheck="false"{{if .Number}} inputmode="numeric"{{end}}
+    {{- if or .Help .Mistake}} aria-describedby="{{if .Help}}{{.ID}}-help{{end}}{{if and .Help .Mistake}} {{end}}{{if .Mistake}}{{.ID}}-mistake{{end}}"{{end}}{{if .Mistake}} aria-invalid="true"{{end}}>
+</div>
+{{- end}}
+
+{{define "once"}}<input type="hidden" name="key" value="{{.Once}}"><input type="hidden" name="epoch" value="{{.Epoch}}">{{end}}
+
+{{define "between" -}}
+{{- $v := .}}
+<form class="line" method="get" role="search" aria-label="By time">
+  {{- range (between .)}}
+  <div class="field{{if .Mistake}} wrong{{end}}">
+    <label for="{{.ID}}">{{.Label}} (UTC)</label>
+    {{if .Mistake}}{{template "wrong" .}}{{end}}
+    <input type="datetime-local" id="{{.ID}}" name="{{.ID}}" value="{{.Value}}"{{if .Mistake}} aria-invalid="true" aria-describedby="{{.ID}}-mistake"{{end}}>
+  </div>
+  {{- end}}
+  <button class="second">Show</button>
+</form>
+{{- end}}

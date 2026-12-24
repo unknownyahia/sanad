@@ -1,0 +1,11 @@
+{{define "content"}}
+{{- if .Tenants}}
+<ul class="cards">
+  {{- range .Tenants}}
+  <li><h2><a href="{{at "tenants" .Name}}">{{.Name}}</a></h2><p>Your roles: {{range $i, $role := .Roles}}{{if $i}}, {{end}}{{$role}}{{end}}</p></li>
+  {{- end}}
+</ul>
+{{- else}}
+<p class="empty">The platform knows no tenant of this account yet. The operator adds you to one.</p>
+{{- end}}
+{{end}}

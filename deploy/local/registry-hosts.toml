@@ -1,0 +1,5 @@
+# Images are named localhost:5001/approved/..., because that name works in Ubuntu. On a
+# kind node, localhost is the node itself, so containerd asks the registry's container.
+# A process in a Pod that reads the registry has to make the same replacement.
+[host."http://sanad-registry:5000"]
+  capabilities = ["pull", "resolve"]

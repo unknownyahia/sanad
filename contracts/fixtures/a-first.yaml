@@ -1,0 +1,36 @@
+# Release A. The first release of this app, so its ID and the lifecycle ID share one UUID.
+apiVersion: sanad.internal/v1alpha1
+kind: Application
+metadata:
+  name: payments-demo
+  namespace: team-alpha
+spec:
+  lifecycle:
+    id: lc-00000000-0000-4000-8000-000000000001
+    state: Active
+  release:
+    id: rel-00000000-0000-4000-8000-000000000001
+    strategy: rolling
+  image: localhost:5001/approved/demo@sha256:1111111111111111111111111111111111111111111111111111111111111111
+  port: 8080
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  scaling:
+    mode: fixed
+    replicas: 3
+  health:
+    readinessPath: /ready
+    livenessPath: /health
+    startupPath: /health
+  disruption:
+    minAvailable: 1
+  config:
+    nonSecret:
+      LOG_LEVEL: info
+    secretRefs: []
+  exposure: internal

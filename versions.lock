@@ -1,0 +1,42 @@
+# Every version and digest that the lab uses. docs/development.md has the reasons.
+# `make check` compares this file with the files that use it, and tests/m0/versions.py
+# compares it with what is running.
+#
+# setup.sh checks the downloads of go and kubectl. kind and cosign are built from source,
+# which Go checks against its public checksum log, so they have no fixed digest. The same is true
+# of govulncheck. The digest of the other two scanners is that of their archive.
+#
+# `make fixture` builds the test service from this repository. The same source, Go and Docker
+# give the same digests every time, so M5 can measure exactly these two images.
+#
+# kind    name                                           version          digest
+tool      go                                             1.27.5           -
+tool      kubectl                                        1.37.4           -
+tool      kind                                           0.33.0           -
+tool      cosign                                         3.1.7            -
+manifest  calico-vxlan.yaml                              3.33.1           sha256:7ef10527bef51afbaa0f1e2fbc8bd572200de51cd86484172bb2202a678d4e1c
+manifest  core-install.yaml                              3.6.7            sha256:4ef58c3726ada9932de025ac6891cf473e2aefacfbf4d70b63a44f287947094f
+manifest  components.yaml                                0.9.2            sha256:2c8b89d78dadd8e0b73c8d00a684d5e5e067f622616ef0f6af9b0278638cf504
+image     kindest/node                                   v1.37.0          sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+image     quay.io/calico/calico                          v3.33.1          sha256:fc7c26a079896ada2bea3b0bd7732430e0b095a9af726ed2150fe0894d748d4b
+image     quay.io/calico/node                            v3.33.1          sha256:1820b229f4aa6192bd2fc73930fcebd724387e6b8ff944c45061e81529bbd337
+image     quay.io/calico/third-party-cni-plugins         v3.33.1          sha256:3e1f07559df83c36cc3ff6db7d288e8893893ea9517434d5d9cf1e326737b6f3
+image     quay.io/argoproj/argocd                        v3.6.7           sha256:a7a33ec4006a976e962585ba7333777e5c065ba92e7860b4d5f8a91f6e826910
+image     public.ecr.aws/docker/library/redis            8.10.1-alpine    sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79
+image     codeberg.org/forgejo/forgejo                   15.0.14-rootless sha256:76676e68161612c8e55fea0e85a6e7977ffd8896b997702e48b523f7a0eb4c51
+image     postgres                                       18               sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+image     registry                                       3.1.5            sha256:4462e9291b968e7103f505f94c7613450e6939a5e74809470b3984353f116e8e
+image     quay.io/keycloak/keycloak                      26.8.4           sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17
+image     busybox                                        1.37.0           sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+image     registry.k8s.io/metrics-server/metrics-server  v0.9.2           sha256:4d9d1c00911c693b5c17f5306c76955822a9c4b822ae6e8d37ff6829b5eadbd1
+image     prom/prometheus                                v3.13.7          sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
+image     prom/alertmanager                              v0.35.1          sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+image     prom/blackbox-exporter                         v0.30.0          sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+image     grafana/grafana                                13.3.4           sha256:c6919b5b2ffb5faddc76c9080460a7048ae24b88978458248756841e510121b5
+image     chromedp/headless-shell                        160.0.8195.45    sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0
+script    axe-core                                       4.14.1           sha256:e6b0ce02b84d892e2e33e403485e7f3d6c29e2be6df65daf44d89ba564139745
+scanner   syft                                           1.58.0           sha256:8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8
+scanner   grype                                          0.124.0          sha256:eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe
+scanner   govulncheck                                    1.11.0           -
+fixture   approved/fixture:a                             a                sha256:cf55a92d7940f0d2924f7e5faa196248a8daa607da15929f1ead8be5f1522182
+fixture   approved/fixture:b                             b                sha256:bb018ea7ca7b77cc0486d0ecf37e4b3eeaa4ee32cc580ef7ce23214201df076c

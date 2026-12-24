@@ -1,0 +1,61 @@
+{{define "top"}}
+<h1>{{.Title}}</h1>
+{{- with .Data}}
+{{- if eq .Kind "rollback"}}
+<p class="big">This asks for the whole configuration of an earlier release again. <span class="soft">Only {{.App}} is affected.</span></p>
+{{- else if eq .Kind "decommission"}}
+<p class="big">This stops {{.App}} in {{$.Tenant}} for good. Nobody can start it again or roll it back.</p>
+{{- else}}
+<p class="big">This ends the life of {{.App}} in {{$.Tenant}}.</p>
+{{- end}}
+{{- end}}
+{{end}}
+
+{{define "content"}}
+{{- $v := .}}
+{{- with .Data}}
+<div class="columns">
+<div class="wider">
+{{- if eq .Kind "rollback"}}
+<section aria-labelledby="two">
+  <h2 id="two">What would change</h2>
+  <p>Its image, its number of Pods and all other values become those of the earlier release.</p>
+  {{template "table" "The two releases"}}
+  <table class="rows">
+    <thead><tr><th scope="col">When</th><th scope="col">Release</th><th scope="col">Image</th><th scope="col">Verified (UTC)</th></tr></thead>
+    <tbody>
+      {{- with .Now}}<tr><th scope="row">Now</th><td class="end">{{template "id" .ID}}</td><td class="code whole">{{own .Image}}</td><td class="brief" data-name="Verified">{{template "verified" .}}</td></tr>{{end}}
+      {{- with .Target}}<tr><th scope="row">After the rollback</th><td class="end">{{template "id" .ID}}</td><td class="code whole">{{own .Image}}</td><td class="brief" data-name="Verified">{{template "verified" .}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{- else}}
+<section aria-labelledby="means">
+  <h2 id="means">What that means</h2>
+  {{- if eq .Kind "decommission"}}
+  <p>All its Pods and its address in the cluster go away. Its name stays reserved until a maintainer archives the app. Its history stays readable, and no other app is touched.</p>
+  {{- else}}
+  <p>It was removed already and cannot come back. Afterwards somebody else can take the name. Its history stays readable.</p>
+  {{- end}}
+</section>
+{{- end}}
+</div>
+<div class="narrower">
+<section class="box" aria-labelledby="send">
+  <h2 id="send">Request it</h2>
+  <p>It is a request like any other. Somebody else approves it in the forge, and nothing happens before that.</p>
+  <form method="post" action="{{at "tenants" $v.Tenant "request"}}">
+    {{template "token" $v}}{{template "once" $v}}
+    {{range .Sent}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    {{- if ne .Kind "rollback"}}
+    {{template "input" (text $v "confirm" "Name of the app" "Type it to say that you mean this one." "")}}
+    {{- end}}
+    <button{{if ne .Kind "rollback"}} class="danger"{{end}}>Request the {{if eq .Kind "archive"}}end of {{.App}}{{else if eq .Kind "decommission"}}removal of {{.App}}{{else}}rollback of {{.App}}{{end}}</button>
+    <a class="button second" href="{{at "tenants" $v.Tenant "apps" .App}}">Leave it as it is</a>
+  </form>
+</section>
+</div>
+</div>
+{{- end}}
+{{end}}

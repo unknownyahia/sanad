@@ -1,0 +1,109 @@
+{{define "top"}}
+<h1>{{.Title}}</h1>
+<p class="big">First you see a preview. <span class="soft">Nothing is requested before you confirm it there.</span></p>
+{{end}}
+
+{{define "content"}}
+{{- $v := .}}
+{{- with .Data}}
+<form id="form" method="post" action="{{if .New}}{{at "tenants" $v.Tenant "new"}}{{else}}{{at "tenants" $v.Tenant "apps" .App "change"}}{{end}}" tabindex="-1">
+  {{template "token" $v}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <div class="group" role="group" aria-labelledby="runs">
+    <h2 id="runs">What runs</h2>
+    <div class="fields">
+      {{- if .New}}
+      {{template "input" (text $v "name" "Name" "1 to 40 small letters, digits or hyphens. The app has it in the cluster as well, and nobody can change it later." .App)}}
+      {{- end}}
+      {{template "input" (image .)}}
+      {{template "input" (.Input "port")}}
+    </div>
+  </div>
+  <div class="group" role="group" aria-labelledby="resources-name" id="resources" tabindex="-1"{{if .Mistake "resources"}} aria-describedby="resources-mistake"{{end}}>
+    <h2 id="resources-name">CPU and memory</h2>
+    <div class="fields">
+      {{with .Mistake "resources"}}<p class="mistake" id="resources-mistake">{{template "sign" "bad"}}{{.}}</p>{{end}}
+      <div class="pair">{{template "input" (.Input "cpu")}}{{template "input" (.Input "cpu-limit")}}</div>
+      <div class="pair">{{template "input" (.Input "memory")}}{{template "input" (.Input "memory-limit")}}</div>
+    </div>
+  </div>
+  <div class="group" role="group" aria-labelledby="scaling-name" id="scaling" tabindex="-1"{{if .Mistake "scaling"}} aria-describedby="scaling-mistake"{{end}}>
+    <h2 id="scaling-name">How many Pods</h2>
+    <div class="fields">
+      {{with .Mistake "scaling"}}<p class="mistake" id="scaling-mistake">{{template "sign" "bad"}}{{.}}</p>{{end}}
+      <div class="pair ways">
+        <label for="mode-fixed"><input type="radio" id="mode-fixed" name="mode" value="fixed"{{if eq .Mode "fixed"}} checked{{end}}>Always the same number</label>
+        <label for="mode-auto"><input type="radio" id="mode-auto" name="mode" value="auto"{{if eq .Mode "auto"}} checked{{end}}>As many as the load needs</label>
+      </div>
+      <div class="pair">
+        <div class="fixed">{{template "input" (.Input "replicas")}}</div>
+        <div class="auto">{{template "input" (.Input "fewest")}}</div>
+        <div class="auto">{{template "input" (.Input "most")}}</div>
+        <div class="auto">{{template "input" (.Input "target")}}</div>
+        <div>{{template "input" (.Input "available")}}</div>
+      </div>
+    </div>
+  </div>
+  <div class="group" role="group" aria-labelledby="checks">
+    <h2 id="checks">How its health is checked</h2>
+    <div class="fields">
+      <div class="pair">{{template "input" (.Input "readiness")}}{{template "input" (.Input "liveness")}}</div>
+      <div class="pair">{{template "input" (.Input "startup")}}</div>
+    </div>
+  </div>
+  <div class="group" role="group" aria-labelledby="variables-name" id="variables" tabindex="-1" aria-describedby="variables-help{{if .Mistake "variables"}} variables-mistake{{end}}">
+    <h2 id="variables-name">Variables</h2>
+    <p class="help" id="variables-help">Everybody in the tenant can read these, and they are kept in Git. Use no passwords here. Empty both fields of a row to remove it. The preview adds more empty rows.</p>
+    <div class="fields">
+      {{with .Mistake "variables"}}<p class="mistake" id="variables-mistake">{{template "sign" "bad"}}{{.}}</p>{{end}}
+      {{- $f := .}}
+      {{- range $i, $_ := .Variables}}
+      {{template "cells" (cell $f $i .Name .Value)}}
+      {{- end}}
+      {{- $n := len .Variables}}
+      {{- range .Blank}}
+      {{template "cells" (cell $f (add $n .) "" "")}}
+      {{- end}}
+    </div>
+  </div>
+  <div class="group" role="group" aria-labelledby="secrets-name" id="secrets" tabindex="-1" aria-describedby="secrets-help{{if .Mistake "secrets"}} secrets-mistake{{end}}">
+    <h2 id="secrets-name">Values from Secrets</h2>
+    <p class="help" id="secrets-help">The operator puts a Secret into the tenant. Here you only say which variable gets which of its values, and nobody sees the value.</p>
+    <div class="fields">
+      {{with .Mistake "secrets"}}<p class="mistake" id="secrets-mistake">{{template "sign" "bad"}}{{.}}</p>{{end}}
+      {{- range $i, $_ := .Secrets}}
+      {{template "cells" (cell $f $i .Env .Secret .Key)}}
+      {{- end}}
+      {{- $n := len .Secrets}}
+      {{- range .Blank}}
+      {{template "cells" (cell $f (add $n .) "" "" "")}}
+      {{- end}}
+    </div>
+  </div>
+  <div class="last">
+    <div class="buttons">
+      <button name="action" value="preview">Show the preview</button>
+      <a href="{{if .New}}{{at "tenants" $v.Tenant}}{{else}}{{at "tenants" $v.Tenant "apps" .App}}{{end}}">{{if .New}}Go back to the apps{{else}}Go back to {{.App}}{{end}}</a>
+    </div>
+  </div>
+</form>
+{{- end}}
+{{end}}
+
+{{/* One row, whose fields are numbered for whoever cannot see the table. */}}
+{{define "cells"}}
+<div class="pair{{if eq (len .Cells) 3}} three{{end}}">
+  {{- range .Cells}}
+  <div class="field{{if .Mistake}} wrong{{end}}">
+    <label for="{{.ID}}">{{.Label}}</label>
+    {{if .Mistake}}{{template "wrong" .}}{{end}}
+    {{if .Lines -}}
+    <textarea id="{{.ID}}" name="{{.Name}}" rows="{{.Lines}}" spellcheck="false"{{if .Mistake}} aria-invalid="true" aria-describedby="{{.ID}}-mistake"{{end}}>
+{{.Value}}</textarea>
+    {{- else -}}
+    <input type="text" id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" autocomplete="off" spellcheck="false"{{if .Mistake}} aria-invalid="true" aria-describedby="{{.ID}}-mistake"{{end}}>
+    {{- end}}
+  </div>
+  {{- end}}
+</div>
+{{end}}

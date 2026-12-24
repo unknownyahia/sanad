@@ -1,0 +1,244 @@
+# Everything one tenant needs in the cluster. Replace the word TENANT, for example:
+#
+#   sed 's/TENANT/team-alpha/g' deploy/base/tenant.yaml | kubectl apply -f -
+#
+# The tenant's repository keeps one file per app, apps/<app>.yaml, plus
+# apps/README.md so the directory still exists after the last app is archived.
+#
+# A private repository also needs a Secret in the argocd namespace: a read-only token,
+# the label argocd.argoproj.io/secret-type: repository, and project: tenant-TENANT, so
+# that no other tenant's project can use it. Create it by script, and never commit it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: TENANT
+  labels:
+    sanad.internal/tenant: TENANT
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# The lifecycle register that admission reads. The merge service rebuilds it from
+# the recovery ledger. Key: lifecycle ID. Value: "<app>:<active|retired|archived>".
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: app-lifecycles, namespace: TENANT}
+data: {}
+---
+# Argo CD impersonates this account for every sync of this tenant.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: tenant-sync, namespace: TENANT}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: tenant-sync, namespace: TENANT}
+rules:
+  - apiGroups: [sanad.internal]
+    resources: [applications]
+    verbs: [get, list, watch, create, update, patch]      # no delete: archive does that
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: tenant-sync, namespace: TENANT}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tenant-sync}
+subjects:
+  - {kind: ServiceAccount, name: tenant-sync, namespace: TENANT}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: impersonate-tenant-sync, namespace: TENANT}
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [tenant-sync]
+    verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: impersonate-tenant-sync, namespace: TENANT}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: impersonate-tenant-sync}
+subjects:
+  - {kind: ServiceAccount, name: argocd-application-controller, namespace: argocd}
+  - {kind: ServiceAccount, name: merge-service, namespace: platform-system}   # for the drain probe
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: application-controller, namespace: TENANT}
+rules:
+  - apiGroups: [sanad.internal]
+    resources: [applications]
+    verbs: [get, list, watch]
+  - apiGroups: [sanad.internal]
+    resources: [applications/status]
+    verbs: [get, update, patch]
+  - apiGroups: [sanad.internal]
+    resources: [applications/finalizers]     # lets it set blockOwnerDeletion on children
+    verbs: [update]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [app-lifecycles]
+    verbs: [get]                             # read it uncached, so a decision is never stale
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: application-controller, namespace: TENANT}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: application-controller}
+subjects:
+  - {kind: ServiceAccount, name: application-controller, namespace: platform-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: merge-service, namespace: TENANT}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [app-lifecycles]
+    verbs: [get, update, patch]
+  - apiGroups: [sanad.internal]
+    resources: [applications]
+    verbs: [get, list, watch, delete]        # delete is the last step of archive
+  - apiGroups: [""]
+    resources: [resourcequotas]
+    resourceNames: [tenant-quota]
+    verbs: [patch]                           # brings in the numbers that an administrator has set
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: merge-service, namespace: TENANT}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: merge-service}
+subjects:
+  - {kind: ServiceAccount, name: merge-service, namespace: platform-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: status-observer, namespace: TENANT}
+rules:
+  - apiGroups: [sanad.internal]
+    resources: [applications]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods, services]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: status-observer, namespace: TENANT}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: status-observer}
+subjects:
+  - {kind: ServiceAccount, name: status-observer, namespace: platform-system}
+---
+# Proposed quota. Set the numbers per tenant at onboarding.
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: tenant-quota, namespace: TENANT}
+spec:
+  hard:
+    pods: "30"
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.cpu: "8"
+    limits.memory: 8Gi
+    count/deployments.apps: "20"
+    services: "20"
+---
+apiVersion: v1
+kind: LimitRange
+metadata: {name: tenant-limits, namespace: TENANT}
+spec:
+  limits:
+    - type: Container
+      max: {cpu: "2", memory: 2Gi}
+---
+# Traffic stays inside the tenant. DNS is the only other destination.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: tenant-boundary, namespace: TENANT}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {}}]
+  egress:
+    - to: [{podSelector: {}}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: tenant-TENANT, namespace: argocd}
+spec:
+  description: Tenant TENANT. Managed by the platform operator.
+  # REPOSITORY is the owner and the name of the tenant's repository. The owner's name ends at
+  # random. Otherwise anybody with an account in the forge could find out which tenants exist,
+  # and could take the name of the next one.
+  sourceRepos: ["http://sanad-forge:3000/REPOSITORY.git"]
+  destinations:
+    - {server: "https://kubernetes.default.svc", namespace: TENANT}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: sanad.internal, kind: Application}
+  destinationServiceAccounts:
+    - {server: "https://kubernetes.default.svc", namespace: TENANT, defaultServiceAccount: tenant-sync}
+---
+# No resources-finalizer here: deleting this object must never delete workloads.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tenant-TENANT
+  namespace: argocd
+  annotations:
+    # With ServerSideApply, Argo CD would ask the API server while it compares. If admission then
+    # refused the change of one app, no app of the tenant would be compared or synced any more.
+    # Its own comparison misses nothing, because every changed spec has a new release ID.
+    argocd.argoproj.io/compare-options: ServerSideDiff=false
+spec:
+  project: tenant-TENANT
+  source:
+    repoURL: http://sanad-forge:3000/REPOSITORY.git
+    targetRevision: main
+    path: apps
+  destination: {server: "https://kubernetes.default.svc", namespace: TENANT}
+  syncPolicy:
+    automated: {enabled: true, prune: false, selfHeal: true}
+    syncOptions: [ServerSideApply=true, CreateNamespace=false]
+    # The default gives up on a commit after five retries, about five minutes. A release
+    # refused for longer than that would never sync.
+    retry:
+      limit: -1
+      refresh: true
+      backoff: {duration: 5s, factor: 2, maxDuration: 30s}

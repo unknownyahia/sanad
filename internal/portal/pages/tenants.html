@@ -1,0 +1,39 @@
+{{define "content"}}
+{{- $v := .}}
+{{- with .Data}}
+<section aria-labelledby="all">
+  <h2 id="all">All tenants</h2>
+  {{- if .Items}}
+  {{template "table" "Tenants"}}
+  <table>
+    <thead><tr><th scope="col">Tenant</th><th scope="col">Status</th><th scope="col">Pods</th><th scope="col">Millicores</th><th scope="col">MiB</th><th scope="col">Quota</th><th scope="col">Change</th></tr></thead>
+    <tbody>
+    {{- range .Items}}
+    <tr><th scope="row">{{.Name}}</th><td>{{.Status}}</td><td>{{.Quota.Pods}}</td><td>{{.Quota.CPU}}</td><td>{{.Quota.Memory}}</td><td>{{.Reached}}</td>
+      <td class="brief"><a href="/admin/tenants?change={{.Name}}#set">Change the quota<span class="hidden"> of {{.Name}}</span></a></td></tr>
+    {{- end}}
+    </tbody>
+  </table>
+  </div>
+  {{- else}}
+  <p class="empty">There is no tenant yet.</p>
+  {{- end}}
+</section>
+{{- with .Typed}}
+<section aria-labelledby="set">
+  <h2 id="set">{{if .Known}}Change the quota of {{.Name}}{{else}}Write down a new tenant{{end}}</h2>
+  <p>{{if .Known}}New requests are compared with it at once, and the cluster gets it within seconds. Apps that run already go on, also if they use more.{{else}}Afterwards the operator sets it up with <span class="code">make tenant</span> and a file that names its people.{{end}}</p>
+  <form class="short" method="post" action="{{if .Known}}{{at "admin" "tenants" .Name "quota"}}{{else}}/admin/tenants{{end}}">
+    {{template "token" $v}}
+    {{- if not .Known}}
+    {{template "input" (text $v "name" "Name" "1 to 40 small letters, digits or hyphens." .Name)}}
+    {{- end}}
+    {{template "input" (text $v "pods" "Pods" "How many can run at the same time, such as 30." .Pods)}}
+    {{template "input" (text $v "cpu" "CPU" "For all Pods together, such as 4 or 500m." .CPU)}}
+    {{template "input" (text $v "memory" "Memory" "For all Pods together, such as 8Gi." .Memory)}}
+    <div class="buttons"><button>{{if .Known}}Set this quota{{else}}Write it down{{end}}</button>{{if .Known}}<a class="button second" href="/admin/tenants">Leave it as it is</a>{{end}}</div>
+  </form>
+</section>
+{{- end}}
+{{- end}}
+{{end}}

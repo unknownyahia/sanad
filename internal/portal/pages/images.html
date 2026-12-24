@@ -1,0 +1,31 @@
+{{define "content"}}
+{{- $v := .}}
+{{- with .Data}}
+<section aria-labelledby="revoked">
+  <h2 id="revoked">What is revoked</h2>
+  {{- if .Items}}
+  {{template "table" "Revoked images"}}
+  <table>
+    <thead><tr><th scope="col">Image</th><th scope="col">Revoked</th><th scope="col">By</th><th scope="col">In force</th><th scope="col">Apps that need another one</th><th scope="col">Reason</th></tr></thead>
+    <tbody>{{range .Items}}<tr><th scope="row" class="code">{{.Image}}</th><td>{{template "time" .At}}</td><td>{{.By}}</td><td>{{if .InForce}}yes{{else}}not yet{{end}}</td><td>{{with .NeededBy}}{{.}}{{else}}<span class="none">none</span>{{end}}</td><td>{{.Comment}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  {{- else}}
+  <p class="empty">No image is revoked.</p>
+  {{- end}}
+  {{template "more" .}}
+</section>
+<section aria-labelledby="revoke">
+  <h2 id="revoke">Revoke an image</h2>
+  <p><strong>Nobody can take this back.</strong> No new Pod can start with the image, for whichever app and in whichever tenant.</p>
+  <p>Pods that run already go on. Every app that uses it needs a release with another image, and until then it cannot replace a Pod.</p>
+  <form class="short" method="post" action="/admin/images">
+    {{template "token" $v}}
+    {{template "input" (text $v "image" "Image" "Its digest, with or without the name before it, such as sha256:1111…" .Typed.Image)}}
+    {{template "input" (text $v "confirm" "First 12 characters of the digest" "Type them to say that you mean this one. They come after the colon." "")}}
+    {{template "input" (text $v "comment" "Reason" "It stays in the record." .Typed.Comment)}}
+    <div class="buttons"><button class="danger">Revoke it for good</button></div>
+  </form>
+</section>
+{{- end}}
+{{end}}

@@ -1,0 +1,58 @@
+{{define "top"}}
+<h1>{{.Title}}</h1>
+<p class="big">This is only a preview. <span class="soft">Nothing was requested.</span></p>
+{{end}}
+
+{{define "content"}}
+{{- $v := .}}
+{{- with .Data}}
+<div class="columns">
+<div class="wider">
+{{- if .Notes}}
+<section aria-labelledby="notes">
+  <h2 id="notes">Worth knowing</h2>
+  <ul>{{range .Notes}}<li>{{.Label}}: {{.Text}}</li>{{end}}</ul>
+</section>
+{{- end}}
+{{- if not .New}}
+<section aria-labelledby="differences">
+  <h2 id="differences">What would change</h2>
+  {{- if .Differences}}
+  {{template "table" "Changes"}}
+  <table class="values changes">
+    <thead><tr><th scope="col">Setting</th><th scope="col">Now</th><th scope="col">After the change</th></tr></thead>
+    <tbody>{{range .Differences}}<tr><th scope="row">{{.Label}}</th><td class="code">{{if .Before}}{{template "value" .Before}}{{else}}<span class="none">none</span>{{end}}</td><td class="code">{{if .After}}<ins>{{template "value" .After}}</ins>{{else}}<span class="none">none</span>{{end}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  {{- else}}
+  <p>No value. The request would still make a new release, and that replaces every Pod.</p>
+  {{- end}}
+</section>
+{{- end}}
+<section aria-labelledby="all">
+  <h2 id="all">{{if .New}}The app{{else}}All values after the change{{end}}</h2>
+  {{template "values" .Rows}}
+</section>
+</div>
+<div class="narrower">
+<section class="box" aria-labelledby="send">
+  <h2 id="send">Request it</h2>
+  <p>{{.Needs}}</p>
+  <p>A maintainer who did not make the request reviews it in the forge. Nothing changes in the cluster before that.</p>
+  <form method="post" action="{{at "tenants" $v.Tenant "request"}}">
+    {{template "token" $v}}{{template "once" $v}}
+    {{range .Sent}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    <button>{{if .New}}Request this app{{else}}Request this change{{end}}</button>
+  </form>
+  <form method="post" action="{{if .New}}{{at "tenants" $v.Tenant "new"}}{{else}}{{at "tenants" $v.Tenant "apps" .App "change"}}{{end}}">
+    {{template "token" $v}}<input type="hidden" name="action" value="edit">
+    {{range .Sent}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    <button class="second">Go back and edit it</button>
+  </form>
+  <h3>What happens then</h3>
+  {{template "chain" .Then}}
+</section>
+</div>
+</div>
+{{- end}}
+{{end}}

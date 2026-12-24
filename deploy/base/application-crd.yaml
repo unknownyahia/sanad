@@ -1,0 +1,203 @@
+# The platform's Application resource.
+#
+# There are no defaults here on purpose. The API writes the full normalized spec to
+# Git, so Git, the live object and the fingerprint always describe the same bytes.
+# Normal form: CPU in millicores ("250m"), memory in mebibytes ("128Mi").
+#
+# The top-level domain .internal is reserved for private use, so sanad.internal needs no
+# registration. Changing the group after the first install needs a migration.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: applications.sanad.internal
+spec:
+  group: sanad.internal
+  scope: Namespaced
+  names:
+    kind: Application
+    listKind: ApplicationList
+    plural: applications
+    singular: application
+    shortNames: [papp]          # "kubectl get applications" would also match Argo CD
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - {name: Ready, type: string, jsonPath: '.status.conditions[?(@.type=="Ready")].status'}
+        - {name: Reason, type: string, jsonPath: '.status.conditions[?(@.type=="Ready")].reason'}
+        - {name: State, type: string, jsonPath: .spec.lifecycle.state}
+        # The release that Ready is about. The one in the spec may be newer than the last look.
+        - {name: Release, type: string, jsonPath: .status.release.id}
+        - {name: Age, type: date, jsonPath: .metadata.creationTimestamp}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [lifecycle, release, image, port, resources, scaling, health, disruption, config, exposure]
+              x-kubernetes-validations:
+                - rule: self == oldSelf || self.release.id != oldSelf.release.id
+                  message: every changed spec needs a new release.id
+                - rule: "self.disruption.minAvailable < (self.scaling.mode == 'fixed' ? self.scaling.replicas : self.scaling.minReplicas)"
+                  message: disruption.minAvailable must leave room to replace one replica
+              properties:
+                lifecycle:
+                  type: object
+                  required: [id, state]
+                  properties:
+                    id:
+                      type: string
+                      maxLength: 39
+                      pattern: '^lc-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                      x-kubernetes-validations:
+                        - {rule: self == oldSelf, message: lifecycle.id cannot change}
+                    state:
+                      type: string
+                      enum: [Active, Decommissioned]
+                      x-kubernetes-validations:
+                        - {rule: "oldSelf != 'Decommissioned' || self == 'Decommissioned'", message: a decommissioned app cannot return}
+                release:
+                  type: object
+                  required: [id, strategy]
+                  properties:
+                    id:
+                      type: string
+                      maxLength: 40
+                      pattern: '^rel-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                    strategy:
+                      type: string
+                      enum: [rolling]
+                image:
+                  type: string
+                  maxLength: 512
+                  pattern: '^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
+                port:
+                  type: integer
+                  minimum: 1024
+                  maximum: 65535
+                resources:
+                  type: object
+                  required: [requests, limits]
+                  x-kubernetes-validations:
+                    - rule: quantity(self.requests.cpu).compareTo(quantity(self.limits.cpu)) <= 0
+                      message: requests.cpu cannot exceed limits.cpu
+                    - rule: quantity(self.requests.memory).compareTo(quantity(self.limits.memory)) <= 0
+                      message: requests.memory cannot exceed limits.memory
+                  properties:
+                    requests: &amounts
+                      type: object
+                      required: [cpu, memory]
+                      properties:
+                        cpu: {type: string, maxLength: 8, pattern: '^[1-9][0-9]*m$'}
+                        memory: {type: string, maxLength: 9, pattern: '^[1-9][0-9]*Mi$'}
+                    limits: *amounts
+                scaling:
+                  type: object
+                  required: [mode]
+                  x-kubernetes-validations:
+                    - rule: >-
+                        self.mode == 'fixed'
+                        ? has(self.replicas) && !has(self.minReplicas) && !has(self.maxReplicas) && !has(self.targetCPUUtilization)
+                        : !has(self.replicas) && has(self.minReplicas) && has(self.maxReplicas) && has(self.targetCPUUtilization)
+                      message: fixed mode takes replicas; auto mode takes minReplicas, maxReplicas and targetCPUUtilization
+                    - rule: "self.mode == 'fixed' || self.minReplicas <= self.maxReplicas"
+                      message: minReplicas cannot exceed maxReplicas
+                  properties:
+                    mode: {type: string, enum: [fixed, auto]}
+                    replicas: {type: integer, minimum: 1, maximum: 20}
+                    minReplicas: {type: integer, minimum: 1, maximum: 20}
+                    maxReplicas: {type: integer, minimum: 1, maximum: 20}
+                    targetCPUUtilization: {type: integer, minimum: 10, maximum: 90}
+                health:
+                  type: object
+                  required: [readinessPath, livenessPath, startupPath]
+                  properties:
+                    readinessPath: &path {type: string, maxLength: 128, pattern: '^/[A-Za-z0-9._~/-]*$'}
+                    livenessPath: *path
+                    startupPath: *path
+                disruption:
+                  type: object
+                  required: [minAvailable]
+                  properties:
+                    minAvailable: {type: integer, minimum: 0, maximum: 19}
+                config:
+                  type: object
+                  required: [nonSecret, secretRefs]
+                  properties:
+                    nonSecret:
+                      type: object
+                      # One value, so every sync replaces all variables by those in Git. Otherwise
+                      # the server turns a map that loses its last entry into null and refuses it.
+                      x-kubernetes-map-type: atomic
+                      maxProperties: 50
+                      additionalProperties: {type: string, maxLength: 1024}
+                      x-kubernetes-validations:
+                        - rule: self.all(k, k.size() <= 63 && k.matches('^[A-Z][A-Z0-9_]*$'))
+                          message: configuration keys are upper-case environment names
+                    secretRefs:
+                      type: array
+                      maxItems: 20
+                      x-kubernetes-list-type: atomic   # for the same reason
+                      x-kubernetes-validations:
+                        - rule: self.all(a, self.exists_one(b, a.env == b.env))
+                          message: each variable takes one secret
+                      items:
+                        type: object
+                        required: [env, secret, key]
+                        properties:
+                          env: {type: string, maxLength: 63, pattern: '^[A-Z][A-Z0-9_]*$'}
+                          secret: {type: string, maxLength: 63, pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'}
+                          key: {type: string, maxLength: 63, pattern: '^[-._a-zA-Z0-9]+$'}
+                exposure:
+                  type: string
+                  enum: [internal]
+            status:
+              type: object
+              properties:
+                observedGeneration: {type: integer, format: int64}
+                release:
+                  type: object
+                  properties:
+                    id: {type: string}
+                    specFingerprint: {type: string}
+                    renderedFingerprint: {type: string}
+                rollout:
+                  type: object
+                  properties:
+                    desired: {type: integer}
+                    updated: {type: integer}
+                    available: {type: integer}
+                    total: {type: integer}
+                resources:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: object
+                    required: [kind, name, uid]
+                    properties:
+                      kind: {type: string}
+                      name: {type: string}
+                      uid: {type: string}
+                      generation: {type: integer, format: int64}
+                conditions:
+                  type: array
+                  maxItems: 10
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, reason, observedGeneration, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        enum: [PolicySatisfied, ResourcesApplied, Progressing, Ready, Degraded, Deleting]
+                      status: {type: string, enum: ["True", "False", Unknown]}
+                      reason: {type: string, maxLength: 64}
+                      message: {type: string, maxLength: 512}
+                      observedGeneration: {type: integer, format: int64}
+                      lastTransitionTime: {type: string, format: date-time}

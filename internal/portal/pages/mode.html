@@ -1,0 +1,54 @@
+{{define "top"}}
+<h1>{{.Title}}</h1>
+<p class="big">{{.Data.Means}}</p>
+{{end}}
+
+{{define "content"}}
+{{- $v := .}}
+{{- with .Data}}
+<div class="columns">
+<div class="wider">
+{{- if eq .Mode "recovery"}}
+<section aria-labelledby="set">
+  <h2 id="set">Open the platform again</h2>
+  <p>Only the end of the recovery opens the platform again. The runbook for a restore says how.</p>
+</section>
+{{- else}}
+<section aria-labelledby="set">
+  <h2 id="set">{{if eq .Mode "open"}}Pause all new work{{else}}Open the platform again{{end}}</h2>
+  <p>{{if eq .Mode "open"}}Nobody can request, merge or change anything until somebody opens the platform again. What has begun comes to its end, and every app goes on.{{else}}New requests are taken, and approved ones merge again.{{end}}</p>
+  <form class="line" method="post" action="/admin">
+    {{template "token" $v}}
+    <input type="hidden" name="mode" value="{{if eq .Mode "open"}}restricted{{else}}open{{end}}">
+    {{template "input" (text $v "comment" "Reason" "It stays in the record." "")}}
+    <button{{if eq .Mode "open"}} class="danger"{{end}}>{{if eq .Mode "open"}}Pause all new work{{else}}Open the platform{{end}}</button>
+  </form>
+</section>
+{{- end}}
+{{- if .Obstacles}}
+<section aria-labelledby="obstacles">
+  <h2 id="obstacles">In the way of opening</h2>
+  <ul>{{range .Obstacles}}<li>{{.Message}}</li>{{end}}</ul>
+</section>
+{{- end}}
+</div>
+<div class="narrower">
+<section aria-labelledby="mode">
+  <h2 id="mode">New work</h2>
+  <dl class="facts">
+    <div><dt>Mode</dt><dd>{{.Mode}}</dd></div>
+    {{- if .At}}<div><dt>Since</dt><dd>{{template "time" .At}}{{if .By}} by {{.By}}{{end}}</dd></div>{{end}}
+    {{- if .Comment}}<div><dt>Reason</dt><dd>{{.Comment}}</dd></div>{{end}}
+    {{- if ne .Mode "open"}}<div><dt>Not finished</dt><dd>{{.Left}}</dd></div>{{end}}
+  </dl>
+</section>
+{{- if .Graphs}}
+<section aria-labelledby="graphs">
+  <h2 id="graphs">How it is doing</h2>
+  <p><a href="{{.Graphs}}">The dashboards</a> show the state of every process and copy, and which alerts fire. They have a sign-in of their own.</p>
+</section>
+{{- end}}
+</div>
+</div>
+{{- end}}
+{{end}}

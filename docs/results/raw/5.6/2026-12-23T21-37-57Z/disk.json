@@ -1,0 +1,110 @@
+{
+ "before": {
+  "volume sanad_database": 154200000,
+  "volume sanad_keycloak": 8967000,
+  "volume sanad_registry": 177100000,
+  "volume sanad_forge": 262200000,
+  "archive of the journal's log": 2967065909,
+  "store ledger.git": 1802240,
+  "store mirrors": 724992,
+  "store images": 17715200,
+  "store backups": 877977600,
+  "this computer's disk": 132130160640
+ },
+ "hour 1": {
+  "volume sanad_database": 154500000,
+  "volume sanad_keycloak": 8967000,
+  "volume sanad_registry": 177100000,
+  "volume sanad_forge": 262200000,
+  "archive of the journal's log": 2973893798,
+  "store ledger.git": 1822720,
+  "store mirrors": 745472,
+  "store images": 17715200,
+  "store backups": 884957184,
+  "this computer's disk": 132165427200
+ },
+ "hour 2": {
+  "volume sanad_forge": 262200000,
+  "volume sanad_database": 154700000,
+  "volume sanad_keycloak": 8967000,
+  "volume sanad_registry": 177100000,
+  "archive of the journal's log": 2980450178,
+  "store ledger.git": 1843200,
+  "store mirrors": 765952,
+  "store images": 17715200,
+  "store backups": 891641856,
+  "this computer's disk": 132192419840
+ },
+ "hour 3": {
+  "volume sanad_forge": 262200000,
+  "volume sanad_database": 154700000,
+  "volume sanad_keycloak": 8967000,
+  "volume sanad_registry": 177100000,
+  "archive of the journal's log": 2986893659,
+  "store ledger.git": 1863680,
+  "store mirrors": 786432,
+  "store images": 17715200,
+  "store backups": 898224128,
+  "this computer's disk": 132218052608
+ },
+ "hour 4": {
+  "volume sanad_database": 154900000,
+  "volume sanad_keycloak": 8967000,
+  "volume sanad_registry": 177100000,
+  "volume sanad_forge": 262200000,
+  "archive of the journal's log": 2993608927,
+  "store ledger.git": 1884160,
+  "store mirrors": 806912,
+  "store images": 17715200,
+  "store backups": 905068544,
+  "this computer's disk": 132245454848
+ },
+ "hour 5": {
+  "volume sanad_database": 155200000,
+  "volume sanad_keycloak": 8967000,
+  "volume sanad_registry": 177100000,
+  "volume sanad_forge": 262300000,
+  "archive of the journal's log": 3000076743,
+  "store ledger.git": 1904640,
+  "store mirrors": 827392,
+  "store images": 17715200,
+  "store backups": 911671296,
+  "this computer's disk": 132335284224
+ },
+ "hour 6": {
+  "volume sanad_database": 155300000,
+  "volume sanad_keycloak": 8967000,
+  "volume sanad_registry": 177100000,
+  "volume sanad_forge": 262300000,
+  "archive of the journal's log": 3006914930,
+  "store ledger.git": 1925120,
+  "store mirrors": 847872,
+  "store images": 17715200,
+  "store backups": 918638592,
+  "this computer's disk": 132358868992
+ },
+ "hour 7": {
+  "volume sanad_database": 155600000,
+  "volume sanad_keycloak": 8967000,
+  "volume sanad_registry": 177100000,
+  "volume sanad_forge": 262300000,
+  "archive of the journal's log": 3013537997,
+  "store ledger.git": 1945600,
+  "store mirrors": 868352,
+  "store images": 17715200,
+  "store backups": 925368320,
+  "this computer's disk": 132384886784
+ },
+ "after": {
+  "volume sanad_database": 155800000,
+  "volume sanad_keycloak": 8967000,
+  "volume sanad_registry": 177100000,
+  "volume sanad_forge": 262300000,
+  "archive of the journal's log": 3020141181,
+  "store ledger.git": 1966080,
+  "store mirrors": 888832,
+  "store images": 17715200,
+  "store backups": 932098048,
+  "this computer's disk": 132428890112
+ }
+}

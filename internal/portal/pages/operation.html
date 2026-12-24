@@ -1,0 +1,107 @@
+{{define "top"}}
+{{- $v := .}}
+{{- with .Data}}
+<div data-part="live"{{if not .Final}} data-every="3"{{end}}>
+<div class="head">
+  <div class="say">
+    <div class="title"><h1>{{$v.Title}}</h1>{{template "state" .State}}</div>
+    <p class="big"><span class="lead">{{.Message}}</span></p>
+    {{- if .Next}}
+    <p><strong>Next step:</strong> {{.Next}}</p>
+    {{- end}}
+  </div>
+  {{- if .Reviewable}}
+  <div class="ask">
+    {{- if and ($v.May "maintainer") (ne .By $v.Name)}}
+    <a class="button" href="{{.Review}}">Review it in the forge</a>
+    <p>You can approve this one, because {{.By}} has asked for it.</p>
+    {{- else}}
+    <p>Send this link to {{if $v.May "maintainer"}}another{{else}}a{{end}} maintainer: <a href="{{.Review}}">{{.Review}}</a></p>
+    {{- end}}
+  </div>
+  {{- end}}
+</div>
+<section class="sanad" aria-labelledby="far">
+  <div class="heading"><h2 id="far">How far it is</h2><p>{{.Chain.Day}}, times in UTC</p></div>
+  {{template "chain" .Chain}}
+</section>
+</div>
+{{- end}}
+{{end}}
+
+{{define "content"}}
+{{- $v := .}}
+{{- with .Data}}
+<div class="columns">
+<div class="wider">
+<div data-part="then">
+{{- if and .Final (or (eq .State "Failed") (eq .State "Degraded") (eq .State "Rejected") (eq .State "Conflict") (eq .State "Cancelled")) -}}
+<section aria-labelledby="then">
+  <h2 id="then">What you can do now</h2>
+  {{- if and (eq .Type "create") (not .Merge)}}
+  <p>{{.App}} was never installed, and its name is free. {{if $v.May "developer"}}You can <a href="{{at "tenants" .Tenant "new"}}">request a new app</a>.{{else}}A developer can request a new app.{{end}}</p>
+  {{- else}}
+  <ul>
+    <li>Look at <a href="{{at "tenants" .Tenant "apps" .App}}">{{.App}} as it is now</a>. From there you can ask for another change.</li>
+    {{- if or (eq .Type "update") (eq .Type "rollback")}}
+    <li>Go back to <a href="{{at "tenants" .Tenant "apps" .App "history"}}">an earlier release</a>.</li>
+    {{- end}}
+  </ul>
+  {{- end}}
+</section>
+{{- end -}}
+</div>
+<div data-part="steps">
+<section aria-labelledby="steps">
+  <h2 id="steps">What has happened, newest first</h2>
+  {{template "table" "Steps"}}
+  <table class="rows steps">
+    <thead><tr><th scope="col">Time (UTC)</th><th scope="col">State</th><th scope="col">Meaning</th><th scope="col">By</th></tr></thead>
+    <tbody>{{range .Steps}}<tr><td class="brief">{{template "clock" .}}</td><td class="end">{{template "state" .To}}</td><td class="whole">{{.Message}}{{if .Reason}} <span class="code none">{{.Reason}}</span>{{end}}</td><td class="brief" data-name="By">{{.Actor}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+</section>
+</div>
+<div data-part="close">
+{{- if and .Close (or ($v.May "maintainer") (and (not .Merged) ($v.May "developer"))) -}}
+<section aria-labelledby="close">
+  <h2 id="close">{{.Close}}</h2>
+  {{- if not .Merged}}
+  <p>The requester or a maintainer can do this until the merge begins. Nothing was changed in the cluster by then.</p>
+  {{- else}}
+  <p>The change is in Git already, and it stays there. Closing only ends the waiting, so that somebody can roll back or send a fix at once.</p>
+  {{- end}}
+  <form class="line" method="post" action="{{at "operations" .ID "close"}}">
+    {{template "token" $v}}
+    {{template "input" (text $v "comment" "Reason" "It stays in the audit trail." "")}}
+    <button class="danger">{{.Close}}</button>
+  </form>
+</section>
+{{- end -}}
+</div>
+</div>
+<div class="narrower">
+<div data-part="facts">
+<section aria-labelledby="facts">
+  <h2 id="facts">This request</h2>
+  <dl class="facts">
+    <div><dt>App</dt><dd><a href="{{at "tenants" .Tenant "apps" .App}}">{{.App}}</a></dd></div>
+    <div><dt>Requested by</dt><dd>{{.By}}, {{template "time" .Created}}</dd></div>
+    {{- if .Reviewer}}<div><dt>Approved by</dt><dd>{{.Reviewer}}</dd></div>{{end}}
+    <div><dt>Last change</dt><dd>{{template "time" .Updated}}</dd></div>
+    {{- if not .Final}}<div><dt>Has to end by</dt><dd>{{template "time" .Deadline}}</dd></div>{{end}}
+    {{- if .Reason}}<div><dt>Reason</dt><dd class="code">{{.Reason}}</dd></div>{{end}}
+    <div><dt>Operation</dt><dd class="code">{{.ID}}</dd></div>
+    {{- if .Release}}<div><dt>Release</dt><dd class="code">{{.Release}}</dd></div>{{end}}
+    {{- if and .Review (not .Reviewable)}}<div><dt>Proposal</dt><dd><a href="{{.Review}}">{{.Review}}</a></dd></div>{{end}}
+    {{- if .Merge}}<div><dt>Merged as</dt><dd class="code">{{.Merge}}</dd></div>{{end}}
+  </dl>
+</section>
+</div>
+</div>
+</div>
+{{- end}}
+{{end}}
+
+{{/* The chain above says on which day the request was made. */}}
+{{define "clock"}}<time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.At.UTC.Format "2 Jan 2006, 15:04:05"}} UTC">{{clock .At .Begun}}</time>{{end}}

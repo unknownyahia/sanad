@@ -1,0 +1,18 @@
+{{define "top"}}
+<h1>{{.Title}}</h1>
+{{- with .Data.Detail}}
+<p class="big">{{.}}</p>
+{{- end}}
+{{end}}
+
+{{define "content"}}
+{{- $tenant := .Tenant}}
+<section>
+{{- with .Data}}
+{{- if .Violations}}<ul>{{range .Violations}}<li>{{if .Field}}<span class="code">{{.Field}}</span>: {{end}}{{.Message}}</li>{{end}}</ul>{{end}}
+{{- if .Operation}}<p><a href="{{at "operations" .Operation}}">Look at the operation that is in the way</a></p>{{end}}
+{{- if .Correlation}}<p>The operator can find it by its correlation ID <span class="code">{{.Correlation}}</span>.</p>{{end}}
+{{- end}}
+<p><a href="{{if $tenant}}{{at "tenants" $tenant}}{{else}}/{{end}}">{{if $tenant}}Go to the apps in {{$tenant}}{{else}}Go to the beginning{{end}}</a></p>
+</section>
+{{end}}

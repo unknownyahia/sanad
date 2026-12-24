@@ -1,0 +1,13 @@
+{{define "top"}}
+<h1>{{.Title}}</h1>
+<p class="big">A rollback asks for the whole configuration of an earlier release again. <span class="soft">Only a release that has served with all its Pods is offered.</span></p>
+{{end}}
+
+{{define "content"}}
+{{- if .Data.Items}}
+{{template "releases" (releases . .Data.App "" true .Data.Items)}}
+{{- else}}
+<p class="empty">Nothing was released yet.</p>
+{{- end}}
+{{template "more" .Data}}
+{{end}}

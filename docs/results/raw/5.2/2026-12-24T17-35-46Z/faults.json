@@ -1,0 +1,184 @@
+{
+ "F01": {
+  "what": "A Pod of an app is gone",
+  "checks": {
+   "5.5: a Pod of the app is deleted, and another one takes its place": true
+  }
+ },
+ "F02": {
+  "what": "The active controller is gone, or it is paused and comes back",
+  "checks": {
+   "5.5: the leading controller is killed when a release has just arrived, and the second one finishes it": true,
+   "1.5: a paused leader wakes up in the middle of the rollout that the second replica has begun": true
+  }
+ },
+ "F03": {
+  "what": "The API dies after it has accepted a request, and its answer is lost",
+  "checks": {
+   "2.3: the API dies after the commit and before its answer, 10 times: the same request then gives the same operation": true
+  }
+ },
+ "F04": {
+  "what": "A worker dies between the forge and the journal",
+  "checks": {
+   "2.4: the worker is killed at every step of a proposal: one proposal exists, and the journal has its number": true,
+   "2.6: killed at every step of a merge: the operation still ends in the one correct state": true
+  }
+ },
+ "F05": {
+  "what": "The database stands still",
+  "checks": {
+   "2.3: while the database stands still, the API says so within its deadline, and works again afterwards": true
+  }
+ },
+ "F06": {
+  "what": "The forge is away",
+  "checks": {
+   "2.4: while the forge is away, the operation says so, and the worker goes on by itself afterwards": true,
+   "2.7: the forge is away: nothing that runs is called unhealthy, and everything is Ready again afterwards": true,
+   "M0-05: nothing merges during ten minutes without a merge service, and both proposals merge afterwards": true
+  }
+ },
+ "F07": {
+  "what": "Argo CD stands still",
+  "checks": {
+   "2.7: Argo CD stands still: after 30 seconds every app is Unknown, and its last health is still shown": true
+  }
+ },
+ "F08": {
+  "what": "The cluster's API is away for the controller",
+  "checks": {
+   "5.2: the cluster's API is away in the middle of a rollout: nothing is called Ready too early, the app answers, and the rollout ends afterwards": false
+  }
+ },
+ "F09": {
+  "what": "An image is wrong or cannot be had",
+  "checks": {
+   "2.7: no room, a missing image and a crash: each has its own reason, and the last release goes on serving": true,
+   "3.1: without a signature and a provenance by the right people for this very image, nothing is copied or approved": true
+  }
+ },
+ "F10": {
+  "what": "A new release is never healthy",
+  "checks": {
+   "3.3: a release that never becomes Ready: the rollback is refused until its operation is closed, and then reaches Ready": true
+  }
+ },
+ "F11": {
+  "what": "A worker is drained",
+  "checks": {
+   "5.2: a worker is drained: the app keeps the Pods that its owner wants, everything runs elsewhere, and nobody notices": true
+  }
+ },
+ "F12": {
+  "what": "A worker is gone without a word",
+  "checks": {
+   "5.5: a worker is gone without a word, and the app is whole on the others": true
+  }
+ },
+ "F13": {
+  "what": "The load figures are away",
+  "checks": {
+   "5.5: without metrics the number of Pods stays as it is, the platform says why, and scaling goes on when they are back": true
+  }
+ },
+ "F14": {
+  "what": "The registry is away",
+  "checks": {
+   "2.6: while the registry is away, only the operation with the new image waits": true,
+   "M0-09: while the registry is down: approved images start from the cache, new ones wait, and nothing else is held up": true
+  }
+ },
+ "F15": {
+  "what": "Something foreign has the name of an app's resource",
+  "checks": {
+   "5.2: the controller leaves something foreign with the app's name alone and says so, and it undoes what somebody changed by hand": true
+  }
+ },
+ "F16": {
+  "what": "An administrator changes a resource by hand",
+  "checks": {
+   "5.2: the controller leaves something foreign with the app's name alone and says so, and it undoes what somebody changed by hand": true
+  }
+ },
+ "F17": {
+  "what": "Two changes at the same moment, or one outside the platform",
+  "checks": {
+   "5.2: two people want different things for one app at the same moment, 20 times: one is accepted, the other hears why, and nothing is lost": true,
+   "2.6: after a change outside the platform nothing merges, until main has its recorded content again": true
+  }
+ },
+ "F18": {
+  "what": "The quota or the workers have no room",
+  "checks": {
+   "2.7: no room, a missing image and a crash: each has its own reason, and the last release goes on serving": true
+  }
+ },
+ "F19": {
+  "what": "The disk is full",
+  "checks": {
+   "4.5: the monitoring runs, and a full disk is noticed": true
+  }
+ },
+ "F20": {
+  "what": "The platform comes back from its copies in a new place",
+  "checks": {
+   "5.3: a new change gets from the request to Ready in the new lab, and the clock stops": true
+  }
+ },
+ "F21": {
+  "what": "A restart during a removal, and the same name again",
+  "checks": {
+   "3.4: during the drain: a late create brings the app back, the merge service is killed twice, and the app is still gone at the end": true,
+   "3.4: the name is used again: the new app has its own life, and the old spec is refused in every way": true
+  }
+ },
+ "F22": {
+  "what": "What the rules of the cluster read is away, or somebody switches one off",
+  "checks": {
+   "M4-checkpoint: admission needs a registered, matching lifecycle and refuses when the register is missing": true,
+   "M4-checkpoint: Argo CD's own account cannot write, so switching impersonation off fails closed": true
+  }
+ },
+ "F23": {
+  "what": "One tenant floods the API and the queue",
+  "checks": {
+   "3.5: alpha floods the API and the queue: beta is served as before, alpha is told to wait, and nothing grows without end": true
+  }
+ },
+ "F24": {
+  "what": "A sign-in has ended, is for somebody else, or lost its role",
+  "checks": {
+   "2.2: a token works until it ends, and not a second longer": true,
+   "2.2: a token for another audience is refused, although Keycloak signed it for the same person": true,
+   "2.2: a role that is taken away counts from the next request on, with the same token": true
+  }
+ },
+ "F25": {
+  "what": "An image has no signature, or one by somebody else",
+  "checks": {
+   "3.1: without a signature and a provenance by the right people for this very image, nothing is copied or approved": true,
+   "M0-09: b, c and the revoked image are refused as a Pod made by hand, and as an Application": true
+  }
+ },
+ "F26": {
+  "what": "A tenant reaches for something of another tenant",
+  "checks": {
+   "3.5: API: every route answers a foreign tenant and a foreign operation like ones that do not exist": true,
+   "3.5: network: from alpha, neither the app of beta nor a part of the platform can be reached": true,
+   "3.5: secrets: a reference to the secret of beta fails like one to a secret that nobody has": true
+  }
+ },
+ "F27": {
+  "what": "A restore, and the registry has lost an image",
+  "checks": {
+   "4.5: an image that the registry had lost is there again, with its signature and its provenance": true
+  }
+ },
+ "F28": {
+  "what": "The monitoring is away",
+  "checks": {
+   "5.2: Prometheus is away: a change gets to Ready as always, the watchdog falls silent, and the figures go on with a gap": true
+  }
+ }
+}

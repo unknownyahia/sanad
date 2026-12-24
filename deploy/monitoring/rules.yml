@@ -1,0 +1,362 @@
+# The alerts. Each one says what is affected, who has to act, the likely cause and the first safe
+# step. docs/runbooks/alerts.md goes on from there, with one section for each name.
+#
+#   critical   somebody has to act now: releases stop, an app is at risk, or a record can get lost
+#   warning    somebody should look today
+#
+# No alert uses the health Ready alone. An app is not Ready for a moment whenever the autoscaler
+# adds Pods, and that is no trouble.
+#
+# What an alert does when its figures are missing is part of the rule. A process or service that
+# does not answer has the figure 0, so those alerts fire. Everything else stops firing, and
+# FiguresMissing fires instead. tests/m4/m4_01_rules.py shows both for every alert.
+#
+# The observer shows the figures of the journal, and the process backup those of the copies. Their
+# names are taken out here, or the alerts would look as if these processes had caused them, and
+# two observers would set each alert off twice.
+groups:
+  - name: reachable
+    rules:
+      - alert: ProcessDown
+        expr: up{job="platform"} == 0
+        for: 1m
+        labels: {severity: critical, owner: platform-operator, surface: platform}
+        annotations:
+          summary: "The process {{ $labels.process }} does not answer."
+          impact: >-
+            {{ if eq $labels.process "platform-api" }}Nobody can ask for a change or read a status. The portal and the command line are down.
+            {{- else if eq $labels.process "git-worker" }}New requests are accepted and get no proposal.
+            {{- else if eq $labels.process "merge-service" }}Approved requests do not merge, and nobody notices a change of main from outside.
+            {{- else if eq $labels.process "status-observer" }}Every app counts as Unknown after 30 seconds, and merged releases do not finish.
+            {{- else if eq $labels.process "backup" }}No new copy of the journal or of the forge gets to the recovery store.
+            {{- else if eq $labels.process "portal" }}Nobody can use the portal. The command line does the same work.
+            {{- else }}The work of this process stands still.{{ end }} Apps that run go on.
+          cause: The process has ended, or the platform was not started again after this computer.
+          action: Read the last line of its log in lab/platform, then start the platform again. Every process can be stopped and started at any moment.
+          runbook: docs/runbooks/alerts.md#processdown
+
+      - alert: ControllerDown
+        expr: absent(leader_election_master_status{job="controller"} == 1)
+        for: 1m
+        labels: {severity: critical, owner: platform-operator, surface: releases}
+        annotations:
+          summary: No replica of the application controller leads.
+          impact: Approved releases do not reach the cluster, and a resource that somebody deletes does not come back. Apps that run go on.
+          cause: Both replicas are down, or the token of the monitoring has ended and nobody can see them.
+          action: Look at the Pods of the controller with kubectl. Nothing has to be stopped for that.
+          runbook: docs/runbooks/alerts.md#controllerdown
+
+      - alert: ControllerWithoutReserve
+        expr: count(up{job="controller"} == 1) == 1
+        for: 10m
+        labels: {severity: warning, owner: platform-operator, surface: releases}
+        annotations:
+          summary: Only one replica of the application controller runs.
+          impact: Nothing yet. If this one stops as well, no release reaches the cluster.
+          cause: A worker is down, or the second Pod finds no room.
+          action: Look at the Pods and the workers with kubectl.
+          runbook: docs/runbooks/alerts.md#controllerwithoutreserve
+
+      - alert: ServiceAway
+        # The forge stands still for its daily copy. If the backup process ends meanwhile, its figure ends too.
+        expr: probe_success{job="services"} == 0 unless on (service) sanad_backup_stands_still == 1
+        for: 1m
+        labels: {severity: critical, owner: platform-operator, surface: platform}
+        annotations:
+          summary: "{{ $labels.service }} does not answer."
+          impact: >-
+            {{ if eq $labels.service "forge" }}No proposal can be made, reviewed or merged.
+            {{- else if eq $labels.service "database" }}The API refuses every request, and all work of the platform stands still.
+            {{- else if eq $labels.service "platform-api" }}Nobody can ask for a change or read a status.
+            {{- else if eq $labels.service "registry" }}No new image can be checked, and a worker cannot fetch an image that it does not have.
+            {{- else if eq $labels.service "sign-in" }}Nobody new can sign in. Whoever is signed in stays so for some minutes.
+            {{- else if eq $labels.service "cluster" }}Nothing can be deployed or observed.
+            {{- else }}Whatever needs this service stands still.{{ end }} Apps that run go on.
+          cause: Its container has stopped, has no memory left, or was not started after this computer.
+          action: Look at the container's state and log with docker, then start it. The platform goes on by itself.
+          runbook: docs/runbooks/alerts.md#serviceaway
+
+      # ServiceAway stays quiet while the backup process says that it has stopped the forge. The copy is
+      # given up after ten minutes. But if Docker hangs while it stops or starts the forge, that time
+      # has no end, and nobody else would tell.
+      - alert: StandstillTooLong
+        expr: max by (service) (sanad_backup_stands_still) == 1
+        for: 12m
+        labels: {severity: critical, owner: platform-operator, surface: platform}
+        annotations:
+          summary: "The {{ $labels.service }} was stopped for its daily copy more than 12 minutes ago, and has not been started again."
+          impact: No proposal can be made, reviewed or merged. Apps that run go on.
+          cause: Docker does not finish the command that stops or starts the container.
+          action: End the command that hangs, and start the container.
+          runbook: docs/runbooks/alerts.md#standstilltoolong
+
+      - alert: ApiFailing
+        expr: |
+          sum(increase(sanad_api_answers_total{outcome=~"internal_error|dependency_unavailable"}[5m])) > 5
+          and sum(increase(sanad_api_answers_total{outcome=~"internal_error|dependency_unavailable"}[5m])) > 0.05 * sum(increase(sanad_api_answers_total[5m]))
+        for: 1m
+        labels: {severity: critical, owner: platform-operator, surface: requests}
+        annotations:
+          summary: "{{ $value | humanize }} requests have failed in the last five minutes, more than one in twenty."
+          impact: People cannot ask for changes, or do not learn what became of them. Repeating a request with the same key is safe.
+          cause: The journal's database does not answer, or the API has a fault.
+          action: "Look for the outcome of the failed requests in lab/platform/platform-api.log. Each one has a correlation ID."
+          runbook: docs/runbooks/alerts.md#apifailing
+
+  - name: work
+    rules:
+      - alert: WorkFails
+        expr: time() - sanad_loop_finished_timestamp_seconds{loop=~"jobs|tenants|repository|apps|orders"} > 180
+        labels: {severity: critical, owner: platform-operator, surface: platform}
+        annotations:
+          summary: "{{ $labels.process }} runs, but has not finished its work ({{ $labels.loop }}{{ with $labels.tenant }} of {{ . }}{{ end }}) for {{ $value | humanizeDuration }}."
+          impact: >-
+            {{ if eq $labels.loop "orders" }}An image that an administrator has revoked can still start, or a new quota is not in the cluster yet.
+            {{- else }}The same as if the process were down, for one tenant or for all.{{ end }}
+          cause: Something that it needs does not answer or refuses its credentials.
+          action: "Read the warnings in lab/platform/{{ $labels.process }}.log. They name what failed."
+          runbook: docs/runbooks/alerts.md#workfails
+
+      - alert: OperationStuck
+        expr: |
+          max by (state) (sanad_operation_state_age_seconds{state=~"Approved|Syncing"}) > 300
+          or (max by (state) (sanad_operation_state_age_seconds{state=~"Accepted|PreparingChange"}) > 300 and on () max(sanad_write_mode{mode="open"}) == 1)
+        labels: {severity: critical, owner: platform-operator, surface: releases}
+        annotations:
+          summary: "An operation has been in the state {{ $labels.state }} for {{ $value | humanizeDuration }}. It should leave it within seconds."
+          impact: >-
+            {{ if eq $labels.state "Approved" }}A merge is not in the recovery ledger yet. Until it is, nothing else merges for this tenant.
+            {{- else if eq $labels.state "Syncing" }}An approved change does not reach the cluster.
+            {{- else }}A request gets no proposal, so nobody can review it.{{ end }}
+          cause: >-
+            {{ if eq $labels.state "Approved" }}The recovery store is away, for example asleep.
+            {{- else if eq $labels.state "Syncing" }}Argo CD stands still or cannot read the forge.
+            {{- else }}The Git worker or the forge has a problem.{{ end }}
+          action: Find the operation with its reason in the list of operations. Do not change anything in the forge by hand.
+          runbook: docs/runbooks/alerts.md#operationstuck
+
+      - alert: MergeUnresolved
+        expr: max by (state) (sanad_operation_state_age_seconds{state=~"Merging|ReconciliationRequired"}) > 300
+        labels: {severity: critical, owner: platform-operator, surface: safety}
+        annotations:
+          summary: "Nobody has known for {{ $value | humanizeDuration }} whether a merge took place."
+          impact: Nothing merges for this tenant until that is known.
+          cause: The merge service is down, or the forge does not answer. Otherwise it finds out by itself within two minutes.
+          action: Bring the merge service or the forge back. Do not merge, push or close anything in the forge, because that hides what happened.
+          runbook: docs/runbooks/alerts.md#mergeunresolved
+
+      - alert: ReleaseUnfinished
+        expr: max(sanad_unfinished_release_age_seconds) > 600
+        labels: {severity: warning, owner: tenant-maintainer, surface: releases}
+        annotations:
+          summary: "A release was merged {{ $value | humanizeDuration }} ago and has not finished."
+          impact: The release before it usually still serves. The app takes no new request until this one ends, which the platform does itself after 15 minutes.
+          cause: The new Pods do not become ready, the quota has no room, or admission refuses them. The operation's reason says which.
+          action: Read the operation's reason. A maintainer can close it at once, and then the developer rolls back.
+          runbook: docs/runbooks/alerts.md#releaseunfinished
+
+      - alert: ReconcileErrors
+        expr: sum(increase(controller_runtime_reconcile_errors_total{job="controller"}[2m])) > 0
+        for: 5m
+        labels: {severity: critical, owner: platform-operator, surface: releases}
+        annotations:
+          summary: The application controller has been failing for five minutes.
+          impact: At least one app does not get its approved release, or is not repaired. Apps that run go on.
+          cause: The controller lacks a right in one namespace, or the API server refuses its objects.
+          action: Read the errors in the log of the leading Pod. They name the app.
+          runbook: docs/runbooks/alerts.md#reconcileerrors
+
+  - name: safety
+    rules:
+      - alert: MainChangedOutside
+        expr: max by (tenant) (sanad_main_changed_outside) == 1
+        labels: {severity: critical, owner: platform-operator, surface: safety}
+        annotations:
+          summary: "main of {{ $labels.tenant }} holds something that the platform did not merge."
+          impact: Nothing merges for this tenant. What stands on main reaches the cluster all the same, as far as admission allows it.
+          cause: Somebody with administrator rights in the forge has changed main, in an emergency or by mistake.
+          action: Find out who it was and why before you change anything. Then put main back as the runbook says.
+          runbook: docs/runbooks/alerts.md#mainchangedoutside
+
+      - alert: EmergencyAccessOverdue
+        expr: max by (tenant) (time() - sanad_emergency_access_until_timestamp_seconds) > 60
+        labels: {severity: critical, owner: platform-operator, surface: safety}
+        annotations:
+          summary: "Somebody can still change main of {{ $labels.tenant }}, {{ $value | humanizeDuration }} after the end of the emergency access."
+          impact: Whatever they push reaches the cluster without a review, as far as admission allows it. Nobody can open the platform meanwhile.
+          cause: The command that gave the access was ended before it could take it back, for example because the computer stopped.
+          action: Take it back with make emergency-end.
+          runbook: docs/runbooks/alerts.md#emergencyaccessoverdue
+
+      - alert: WritesStopped
+        expr: max(sanad_write_mode{mode="open"}) == 0
+        for: 1m
+        labels: {severity: critical, owner: platform-operator, surface: requests}
+        annotations:
+          summary: The platform takes no new work.
+          impact: Requests are refused, and approved ones do not merge. Reading works, and apps that run go on.
+          cause: An operator has stopped it, or the merge service has, because main or the recovery ledger is not what it should be.
+          action: Read the reason with sanad admin status. Do not open the platform before that reason is gone.
+          runbook: docs/runbooks/alerts.md#writesstopped
+
+      - alert: RecordsNotCompared
+        expr: |
+          time() - sanad_loop_finished_timestamp_seconds{loop=~"images|lifecycles"} > 900
+          or time() - sanad_loop_finished_timestamp_seconds{loop="copies"} > 3600
+        labels: {severity: critical, owner: platform-operator, surface: safety}
+        annotations:
+          summary: "The merge service could not compare the {{ $labels.loop }}{{ with $labels.tenant }} of {{ . }}{{ end }} with the recovery store for {{ $value | humanizeDuration }}."
+          impact: Nothing new can merge, because the store records every merge. If somebody damages a list in the cluster, it stays damaged.
+          cause: The recovery store is away, for example asleep, or its disk is full.
+          action: Wake the computer that holds the store, and see whether it answers over SSH.
+          runbook: docs/runbooks/alerts.md#recordsnotcompared
+
+      - alert: AuditTrailHeld
+        expr: max(sanad_oldest_write_transaction_seconds) > 120
+        labels: {severity: critical, owner: platform-operator, surface: audit}
+        annotations:
+          summary: "A transaction on the database server has been open for {{ $value | humanizeDuration }}, and it has written something."
+          impact: The audit trail shows no event that is newer, to nobody. Nothing is lost, and the events appear once the transaction ends.
+          cause: Somebody has begun a transaction by hand and forgotten it, perhaps in another database of the same server.
+          action: Find the session with the query in the runbook, ask its owner, and end it.
+          runbook: docs/runbooks/alerts.md#audittrailheld
+
+  - name: apps
+    rules:
+      - alert: AppDegraded
+        expr: sum by (tenant) (sanad_apps{status="Degraded"}) > 0
+        for: 3m
+        labels: {severity: critical, owner: tenant-maintainer, surface: apps}
+        annotations:
+          summary: "{{ $value }} of the apps of {{ $labels.tenant }} serve with fewer Pods than they should, or not at all."
+          impact: These apps can be slow or away.
+          cause: Pods crash, find no room, or are refused because their image was revoked. The app's reason says which.
+          action: Look at the app's status and reason. A developer rolls back to the last release that worked.
+          runbook: docs/runbooks/alerts.md#appdegraded
+
+      - alert: StatusUnknown
+        expr: sum by (tenant) (sanad_apps{status="Unknown"}) > 0
+        for: 2m
+        labels: {severity: critical, owner: platform-operator, surface: status}
+        annotations:
+          summary: "Nobody can see how {{ $value }} of the apps of {{ $labels.tenant }} are doing."
+          impact: The status is out of date, and a release that is under way does not finish. The apps themselves go on.
+          cause: Argo CD, the cluster or the status observer stands still.
+          action: See which of the three is down. The status corrects itself once it is back.
+          runbook: docs/runbooks/alerts.md#statusunknown
+
+      - alert: AutoscalerBlind
+        expr: sum by (tenant) (sanad_apps{reason="metrics_unavailable"}) > 0
+        for: 2m
+        labels: {severity: critical, owner: platform-operator, surface: apps}
+        annotations:
+          summary: "The autoscaler gets no load figures for {{ $value }} of the apps of {{ $labels.tenant }}."
+          impact: The number of their Pods stays as it is. More load makes them slow.
+          cause: metrics-server is down.
+          action: Look at the Pods of metrics-server in kube-system. Do not set the number of Pods by hand, because the controller and the autoscaler own it.
+          runbook: docs/runbooks/alerts.md#autoscalerblind
+
+  - name: copies
+    rules:
+      - alert: JournalCopyLate
+        expr: max by (place) (time() - sanad_backup_log_until_timestamp_seconds) > 300
+        labels: {severity: critical, owner: platform-operator, surface: recovery}
+        annotations:
+          summary: "For {{ $value | humanizeDuration }}, nothing of the journal has got out of {{ if eq $labels.place \"database\" }}the database{{ else }}this computer{{ end }}."
+          impact: If this computer is lost now, all requests and decisions of that time are lost with it. The platform itself goes on.
+          cause: >-
+            {{ if eq $labels.place "database" }}The database cannot write into its folder for the log, for example because the disk is full.
+            {{- else }}The recovery store is away, for example asleep, or its disk is full.{{ end }}
+          action: >-
+            {{ if eq $labels.place "database" }}Read the end of the database's log with docker. It names the file and the reason.
+            {{- else }}Wake the computer that holds the store, and see whether it answers over SSH.{{ end }}
+          runbook: docs/runbooks/alerts.md#journalcopylate
+
+      # A new copy is made after 24 hours, and tried again every hour.
+      - alert: CopyMissing
+        expr: max by (copy) (time() - sanad_backup_newest_timestamp_seconds) > 26 * 3600
+        for: 5m
+        labels: {severity: critical, owner: platform-operator, surface: recovery}
+        annotations:
+          summary: "{{ if gt $value 1e9 }}There is no daily copy of the {{ $labels.copy }}.{{ else }}The newest daily copy of the {{ $labels.copy }} is {{ $value | humanizeDuration }} old.{{ end }}"
+          impact: >-
+            {{ if eq $labels.copy "forge" }}If the forge is lost, so are its accounts and reviews since then.
+            {{- else }}The journal can be restored from the older copy as long as the log has no gap. Without any copy, it cannot be restored at all.{{ end }}
+          cause: The recovery store is away or full, or the container that has to be copied does not run.
+          action: Read the warnings in lab/platform/backup.log, and make a copy with make backup once the reason is gone.
+          runbook: docs/runbooks/alerts.md#copymissing
+
+      - alert: LogGap
+        expr: max(sanad_backup_log_files_missing) > 0
+        labels: {severity: critical, owner: platform-operator, surface: recovery}
+        annotations:
+          summary: "{{ $value }} files of the journal's log are missing in the recovery store."
+          impact: A restore would stop at the gap, and everything after it would be lost.
+          cause: Somebody or something has deleted files there. The backup process never does that to a file that a restore needs.
+          action: The process makes a new copy of the database by itself, and the gap has no meaning after that. If the alert stays, read the warnings in lab/platform/backup.log.
+          runbook: docs/runbooks/alerts.md#loggap
+
+      - alert: RoomLow
+        expr: min by (place) (sanad_free_bytes{place=~"disk.*"}) < 5e9
+        for: 1m
+        labels: {severity: critical, owner: platform-operator, surface: recovery}
+        annotations:
+          summary: "The {{ $labels.place }} has {{ $value | humanize1024 }}B left."
+          impact: >-
+            {{ if eq $labels.place "disk of this computer" }}When it is full, the journal's database stops, and with it the platform.
+            {{- else }}When it is full, nothing merges any more, because no merge can be recorded, and no copy gets there.{{ end }}
+          cause: Copies, images or files that have nothing to do with the platform have filled it.
+          action: Find what takes the room, and free some. Never delete anything in the folder of the recovery store.
+          runbook: docs/runbooks/alerts.md#roomlow
+
+      - alert: MemoryLow
+        expr: min(sanad_free_bytes{place="memory of this computer"}) < 1e9
+        for: 5m
+        labels: {severity: warning, owner: platform-operator, surface: platform}
+        annotations:
+          summary: "This computer has {{ $value | humanize1024 }}B of memory left."
+          impact: Nothing yet. When it runs out, Linux ends a process, and that can be any of them.
+          cause: Something beside the platform takes it, for example a large build.
+          action: See with docker stats and top what takes it, and end what is not needed.
+          runbook: docs/runbooks/alerts.md#memorylow
+
+  - name: monitoring
+    rules:
+      - alert: FiguresMissing
+        expr: |
+          label_replace(absent(sanad_write_mode), "figures", "of the journal", "", "")
+          or label_replace(absent(sanad_loop_finished_timestamp_seconds), "figures", "of the processes", "", "")
+          or label_replace(absent(sanad_api_answers_total), "figures", "of the API", "", "")
+          or label_replace(absent(controller_runtime_reconcile_errors_total{job="controller"}), "figures", "of the controller", "", "")
+          or label_replace(absent(probe_success{job="services"}), "figures", "of the probes", "", "")
+          or label_replace(absent(sanad_backup_newest_timestamp_seconds), "figures", "of the copies", "", "")
+        for: 2m
+        labels: {severity: critical, owner: platform-operator, surface: monitoring}
+        annotations:
+          summary: "The figures {{ $labels.figures }} are missing."
+          impact: Every alert that needs them is silent, whatever happens. The table in the runbook says which ones.
+          cause: The process that shows them is down, or what it reads does not answer.
+          action: Bring that process back. Until then, look at the platform by hand.
+          runbook: docs/runbooks/alerts.md#figuresmissing
+
+      - alert: MonitoringPartDown
+        expr: up{job="monitoring"} == 0
+        for: 2m
+        labels: {severity: warning, owner: platform-operator, surface: monitoring}
+        annotations:
+          summary: "The part {{ $labels.part }} of the monitoring does not answer."
+          impact: "{{ if eq $labels.part \"alertmanager\" }}Alerts fire, and nobody is told.{{ else if eq $labels.part \"probes\" }}Nobody asks the services from outside.{{ else }}The dashboards are away. Alerts still work.{{ end }}"
+          cause: Its container has stopped.
+          action: Start the monitoring again.
+          runbook: docs/runbooks/alerts.md#monitoringpartdown
+
+      # It fires all the time. Whoever receives the alerts can see by it that they still arrive.
+      - alert: Watchdog
+        expr: vector(1)
+        labels: {severity: none, owner: platform-operator, surface: monitoring}
+        annotations:
+          summary: The alerts work. This one is always there.
+          impact: If it is missing, nobody hears of any other alert.
+          cause: Prometheus or Alertmanager has stopped, or the way to the receiver is broken.
+          action: Look at the containers of the monitoring.
+          runbook: docs/runbooks/alerts.md#watchdog

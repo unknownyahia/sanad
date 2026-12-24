@@ -1,0 +1,11 @@
+mark,time,seconds
+the loss,2026-12-24T17:06:59.390+00:00,136610.5721
+the restore begins,2026-12-24T17:07:15.054+00:00,136626.2361
+the new cluster is there,2026-12-24T17:10:26.888+00:00,136818.0704
+the new volumes are full,2026-12-24T17:11:02.590+00:00,136853.7729
+the services run,2026-12-24T17:11:52.782+00:00,136903.9642
+"the ledger, the mirrors and the images are copied",2026-12-24T17:12:02.272+00:00,136913.4550
+the stores are in order,2026-12-24T17:12:13.023+00:00,136924.2051
+the recovery point,2026-12-24T17:06:14.000+00:00,
+the platform is open,2026-12-24T17:12:33.494+00:00,136944.6761
+the new change is Ready,2026-12-24T17:13:07.528+00:00,136978.7106

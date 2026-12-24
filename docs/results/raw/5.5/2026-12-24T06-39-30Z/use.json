@@ -1,0 +1,221 @@
+{
+ "without load": {
+  "platform's six processes": {
+   "cores": 0.018,
+   "cores_highest": 0.098,
+   "memory_mb": 116.4,
+   "memory_mb_highest": 122.2
+  },
+  "Prometheus and Grafana": {
+   "cores": 0.038,
+   "cores_highest": 0.114,
+   "memory_mb": 513.5,
+   "memory_mb_highest": 550.6
+  },
+  "other monitoring": {
+   "cores": 0.021,
+   "cores_highest": 0.057,
+   "memory_mb": 74.3,
+   "memory_mb_highest": 79.2
+  },
+  "forge": {
+   "cores": 0.016,
+   "cores_highest": 0.04,
+   "memory_mb": 248.4,
+   "memory_mb_highest": 275.4
+  },
+  "database": {
+   "cores": 0.018,
+   "cores_highest": 0.032,
+   "memory_mb": 267.6,
+   "memory_mb_highest": 278.0
+  },
+  "registry": {
+   "cores": 0.006,
+   "cores_highest": 0.017,
+   "memory_mb": 46.5,
+   "memory_mb_highest": 50.8
+  },
+  "Keycloak": {
+   "cores": 0.009,
+   "cores_highest": 0.063,
+   "memory_mb": 643.6,
+   "memory_mb_highest": 649.4
+  },
+  "application controller": {
+   "cores": 0.005,
+   "cores_highest": 0.011,
+   "memory_mb": 70.6,
+   "memory_mb_highest": 72.4
+  },
+  "Argo CD": {
+   "cores": 0.009,
+   "cores_highest": 0.018,
+   "memory_mb": 248.7,
+   "memory_mb_highest": 258.9
+  },
+  "apps": {
+   "cores": 0.003,
+   "cores_highest": 0.009,
+   "memory_mb": 97.3,
+   "memory_mb_highest": 100.7
+  },
+  "rest of Kubernetes": {
+   "cores": 0.399,
+   "cores_highest": 0.779,
+   "memory_mb": 3692.8,
+   "memory_mb_highest": 3753.9
+  },
+  "whole computer": {
+   "cores": 0.754,
+   "cores_highest": 3.496,
+   "least_free_mb": 6115
+  }
+ },
+ "reads": {
+  "platform's six processes": {
+   "cores": 0.044,
+   "cores_highest": 0.132,
+   "memory_mb": 111.1,
+   "memory_mb_highest": 115.4
+  },
+  "Prometheus and Grafana": {
+   "cores": 0.035,
+   "cores_highest": 0.074,
+   "memory_mb": 526.7,
+   "memory_mb_highest": 538.8
+  },
+  "other monitoring": {
+   "cores": 0.02,
+   "cores_highest": 0.04,
+   "memory_mb": 76.3,
+   "memory_mb_highest": 82.2
+  },
+  "forge": {
+   "cores": 0.016,
+   "cores_highest": 0.024,
+   "memory_mb": 234.8,
+   "memory_mb_highest": 239.5
+  },
+  "database": {
+   "cores": 0.034,
+   "cores_highest": 0.05,
+   "memory_mb": 253.9,
+   "memory_mb_highest": 271.7
+  },
+  "registry": {
+   "cores": 0.006,
+   "cores_highest": 0.015,
+   "memory_mb": 42.0,
+   "memory_mb_highest": 44.3
+  },
+  "Keycloak": {
+   "cores": 0.009,
+   "cores_highest": 0.045,
+   "memory_mb": 643.1,
+   "memory_mb_highest": 648.7
+  },
+  "application controller": {
+   "cores": 0.005,
+   "cores_highest": 0.018,
+   "memory_mb": 68.2,
+   "memory_mb_highest": 71.8
+  },
+  "Argo CD": {
+   "cores": 0.009,
+   "cores_highest": 0.021,
+   "memory_mb": 239.1,
+   "memory_mb_highest": 244.5
+  },
+  "apps": {
+   "cores": 0.003,
+   "cores_highest": 0.006,
+   "memory_mb": 101.6,
+   "memory_mb_highest": 104.0
+  },
+  "rest of Kubernetes": {
+   "cores": 0.392,
+   "cores_highest": 0.619,
+   "memory_mb": 3587.4,
+   "memory_mb_highest": 3654.1
+  },
+  "whole computer": {
+   "cores": 0.829,
+   "cores_highest": 1.124,
+   "least_free_mb": 6132
+  }
+ },
+ "requests": {
+  "platform's six processes": {
+   "cores": 0.03,
+   "cores_highest": 0.034,
+   "memory_mb": 115.9,
+   "memory_mb_highest": 117.1
+  },
+  "Prometheus and Grafana": {
+   "cores": 0.034,
+   "cores_highest": 0.042,
+   "memory_mb": 526.1,
+   "memory_mb_highest": 526.8
+  },
+  "other monitoring": {
+   "cores": 0.021,
+   "cores_highest": 0.025,
+   "memory_mb": 71.2,
+   "memory_mb_highest": 71.7
+  },
+  "forge": {
+   "cores": 0.033,
+   "cores_highest": 0.034,
+   "memory_mb": 231.8,
+   "memory_mb_highest": 232.1
+  },
+  "database": {
+   "cores": 0.065,
+   "cores_highest": 0.071,
+   "memory_mb": 272.7,
+   "memory_mb_highest": 273.2
+  },
+  "registry": {
+   "cores": 0.006,
+   "cores_highest": 0.006,
+   "memory_mb": 40.1,
+   "memory_mb_highest": 40.1
+  },
+  "Keycloak": {
+   "cores": 0.008,
+   "cores_highest": 0.016,
+   "memory_mb": 643.4,
+   "memory_mb_highest": 643.5
+  },
+  "application controller": {
+   "cores": 0.005,
+   "cores_highest": 0.009,
+   "memory_mb": 67.7,
+   "memory_mb_highest": 68.9
+  },
+  "Argo CD": {
+   "cores": 0.01,
+   "cores_highest": 0.018,
+   "memory_mb": 236.3,
+   "memory_mb_highest": 237.0
+  },
+  "apps": {
+   "cores": 0.003,
+   "cores_highest": 0.004,
+   "memory_mb": 104.0,
+   "memory_mb_highest": 104.1
+  },
+  "rest of Kubernetes": {
+   "cores": 0.393,
+   "cores_highest": 0.509,
+   "memory_mb": 3549.5,
+   "memory_mb_highest": 3554.6
+  },
+  "whole computer": {
+   "cores": 0.824,
+   "cores_highest": 0.962,
+   "least_free_mb": 6112
+  }
+ }
+}

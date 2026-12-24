@@ -1,0 +1,6 @@
+#!/bin/sh
+# The recovery store of the tests is no real computer, so nobody can have seen its key before.
+case $1 in
+-F) printf '# Host %s found: line 1\n%s ssh-ed25519 AAAAthe-key-of-the-store\n' "$2" "$2" ;;
+*) exec /usr/bin/ssh-keygen "$@" ;;
+esac

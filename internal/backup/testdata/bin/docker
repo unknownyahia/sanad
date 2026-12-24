@@ -1,0 +1,41 @@
+#!/bin/sh
+# Stands in for Docker in the tests of this package. tests/m4/m4_05_backups.py uses the real one.
+# A file named fail-WORD in its folder lets that command fail.
+cd "$DOCKER_STATE" || exit 1
+echo "$*" >>calls
+fails() {
+  if [ -e "fail-$1" ]; then
+    echo "$1 has failed" >&2
+    exit 1
+  fi
+}
+# While the file hold-WORD is there, that command hangs. It ends together with whoever has started it.
+hold() { while [ -e "hold-$1" ] && kill -0 $PPID 2>/dev/null; do sleep 0.02; done; }
+volume() { echo "$*" | sed -n 's/.*--volume \([^: ]*\):.*/volume-\1/p'; }
+case "$*" in
+"exec "*" psql "*) fails psql && echo "$(cat system)|$(cat waits 2>/dev/null)|t" ;;
+"exec "*" pg_basebackup "*)
+  fails pg_basebackup
+  echo "pg_basebackup: write-ahead log start point: $(cat start)" >&2
+  echo "a whole database"
+  ;;
+"inspect "*) if [ -e running ]; then echo "true sha256:1"; else echo "false sha256:1"; fi ;;
+"stop "*) fails stop && rm -f running ;;
+"start "*)
+  hold start
+  fails start && touch running
+  ;;
+"run "*" --volumes-from "*"forge:ro --entrypoint timeout sha256:1 600 tar "*)
+  hold tar
+  fails tar
+  if [ -e running ]; then echo "a forge that was still running"; else echo "a whole forge"; fi
+  ;;
+"volume inspect "*) [ -d "volume-$3" ] ;;
+"volume create "*)
+  for last; do :; done # the labels come first
+  mkdir "volume-$last"
+  ;;
+"volume rm "*) rm -r "volume-$3" ;;
+"run "*) cat >"$(volume "$@")/content" && fails run ;;
+*) exit 1 ;;
+esac

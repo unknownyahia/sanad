@@ -1,0 +1,10 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: $PROMETHEUS
+    isDefault: true
+    editable: false
+    jsonData: {timeInterval: 15s, httpMethod: POST, manageAlerts: false}

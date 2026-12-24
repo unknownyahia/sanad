@@ -1,0 +1,104 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Mistakes}}Error: {{end}}{{.Title}} - Sanad</title>
+<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="{{asset "plex-sans-400.woff2"}}">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="{{asset "plex-sans-600.woff2"}}">
+<link rel="stylesheet" href="{{asset "style.css"}}">
+<script defer src="{{asset "live.js"}}"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header>
+  <div class="bar">
+    <a class="mark" href="/">{{template "seal"}}<span>Sanad</span></a>
+    {{- if .Name}}
+    {{- $here := .Tenant}}
+    {{- if eq (len .Tenants) 1}}
+    {{- range .Tenants}}
+    <a class="tenant" href="{{at "tenants" .Name}}">{{.Name}}</a>
+    {{- end}}
+    {{- else if .Tenants}}
+    <nav class="tenants" aria-label="Tenants">
+      <details>
+        <summary>{{if $here}}<span class="hidden">Tenant</span> {{$here}}{{else}}Tenants{{end}} <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
+        <ul>
+          {{- range .Tenants}}
+          <li><a href="{{at "tenants" .Name}}"{{if eq .Name $here}} aria-current="true"{{end}}>{{.Name}}</a></li>
+          {{- end}}
+        </ul>
+      </details>
+    </nav>
+    {{- end}}
+    {{- if .Tenant}}
+    <nav class="tabs" aria-label="In {{.Tenant}}">
+      <ul>
+        <li><a href="{{at "tenants" .Tenant}}"{{if eq .Section "apps"}} aria-current="true"{{end}}>Apps</a></li>
+        <li><a href="{{at "tenants" .Tenant "operations"}}"{{if eq .Section "operations"}} aria-current="true"{{end}}>Operations</a></li>
+        {{- if .May "auditor" "maintainer"}}
+        <li><a href="{{at "tenants" .Tenant "audit"}}"{{if eq .Section "audit"}} aria-current="true"{{end}}>Audit trail</a></li>
+        {{- end}}
+      </ul>
+    </nav>
+    {{- else if and .Admin .Section}}
+    <nav class="tabs" aria-label="In the administration">
+      <ul>
+        <li><a href="/admin"{{if eq .Section "mode"}} aria-current="true"{{end}}>The platform</a></li>
+        <li><a href="/admin/tenants"{{if eq .Section "tenants"}} aria-current="true"{{end}}>Tenants and quotas</a></li>
+        <li><a href="/admin/images"{{if eq .Section "images"}} aria-current="true"{{end}}>Revoked images</a></li>
+        <li><a href="/admin/record"{{if eq .Section "record"}} aria-current="true"{{end}}>Record</a></li>
+      </ul>
+    </nav>
+    {{- end}}
+    {{/* On a small screen, the button opens the rest. The browser does that itself, without any script. */ -}}
+    <button class="menu" type="button" popovertarget="more" aria-label="Menu"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg></button>
+    <div class="more" id="more" popover>
+      {{- if .Tenants}}
+      <form class="find" method="get" action="/operations" role="search" aria-label="All operations">
+        <label for="find"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3 3"/></svg><span class="hidden">Open an operation by its ID</span></label>
+        <input type="text" id="find" name="id" placeholder="Open an ID" required autocomplete="off" spellcheck="false">
+      </form>
+      {{- end}}
+      {{- if and .Admin (or .Tenant (not .Section))}}
+      <nav aria-label="Administration"><a href="/admin">Administration</a></nav>
+      {{- end}}
+      <form class="who" method="post" action="/sign-out">
+        <input type="hidden" name="token" value="{{.Token}}">
+        <span>Signed in as <strong>{{.Name}}</strong></span>
+        <button class="plain">Sign out</button>
+      </form>
+    </div>
+    {{- end}}
+  </div>
+  {{- if .Mode}}
+  <p class="mode">{{.Mode}}</p>
+  {{- end}}
+</header>
+<main id="content" tabindex="-1">
+<div class="top">
+  {{- if .Crumbs}}
+  <nav aria-label="Way back"><ol class="crumbs">{{range .Crumbs}}<li><a href="{{.To}}">{{.Text}}</a></li>{{end}}</ol></nav>
+  {{- end}}
+  {{- if .Mistakes}}
+  <div class="mistakes" role="alert" tabindex="-1" autofocus>
+    <h2>{{if eq (len .Mistakes) 1}}There is one mistake{{else}}There are {{len .Mistakes}} mistakes{{end}}</h2>
+    <ul>{{range .Mistakes}}<li><a href="#{{.ID}}">{{.Label}}: {{.Text}}</a></li>{{end}}</ul>
+  </div>
+  {{- end}}
+{{template "top" .}}
+</div>
+<div class="page">
+{{template "content" .}}
+</div>
+</main>
+</body>
+</html>
+{{end}}
+
+{{/* What stands on the colored ground above a page. Pages with more to say than their title have their own. */}}
+{{define "top"}}<h1>{{.Title}}</h1>{{end}}
+
+{{define "seal"}}<svg class="seal" viewBox="0 0 38 38" aria-hidden="true" focusable="false"><rect width="38" height="38" rx="10"/><path d="M8.09 23.59Q6.95 23.59 6.35 23.02Q5.75 22.45 5.75 21.2V20.11H7.62V21.15H9.84Q10.38 21.15 10.63 20.99Q10.88 20.83 10.88 20.45Q10.88 20.28 10.81 20.03Q10.74 19.79 10.66 19.54L9.23 15.43L11.31 14.7L12.95 19.4Q13.13 19.93 13.31 20.28Q13.48 20.62 13.69 20.81Q13.89 21.01 14.13 21.08Q14.36 21.15 14.69 21.15H15.17V23.1L14.69 23.59Q14 23.59 13.5 23.49Q13 23.4 12.6 23.14Q12.2 22.88 11.88 22.45Q11.57 22.03 11.27 21.36L11.21 21.4Q11.11 21.98 10.94 22.4Q10.77 22.83 10.51 23.09Q10.25 23.35 9.88 23.47Q9.5 23.59 8.98 23.59ZM14.69 21.64 15.17 21.15H15.66Q16.96 21.15 16.96 20.02V17.69H18.75V20.02Q18.75 21.15 19.89 21.15H20.54V23.1L20.05 23.59Q18.75 23.59 18.07 23.06Q17.4 22.53 17.17 21.4H17.07Q16.85 22.53 16.29 23.06Q15.74 23.59 14.69 23.59ZM17.69 16.39Q17.27 16.39 17 16.13Q16.73 15.87 16.73 15.3Q16.73 14.73 17 14.48Q17.27 14.22 17.69 14.22H18.02Q18.44 14.22 18.71 14.48Q18.98 14.73 18.98 15.3Q18.98 15.87 18.71 16.13Q18.44 16.39 18.02 16.39ZM20.05 21.64 20.54 21.15H20.55Q21.33 21.15 21.71 20.97Q22.1 20.78 22.32 20.31L22.96 18.99L24.56 19.77L24 20.96Q24.39 21.14 24.79 21.26Q25.2 21.38 25.62 21.38Q26.32 21.38 26.63 21.08Q26.94 20.78 26.94 20.02V18.99H28.72V20.02Q28.72 20.7 28.96 21.01Q29.2 21.32 29.6 21.32H29.76Q30.11 21.32 30.32 21.06Q30.53 20.81 30.53 20.26Q30.53 20.03 30.48 19.68Q30.43 19.33 30.35 18.83L30.2 18L31.97 17.71L32.1 18.54Q32.19 19.01 32.22 19.42Q32.25 19.84 32.25 20.26Q32.25 22.08 31.62 22.93Q31 23.78 29.68 23.78Q28.53 23.78 27.94 23.23Q27.36 22.68 27.15 21.53H27.05Q26.92 22.7 26.47 23.24Q26.03 23.78 25.3 23.78Q24.82 23.78 24.36 23.61Q23.9 23.44 23.15 23.01L22.81 22.81Q22.31 23.3 21.66 23.44Q21.02 23.59 20.05 23.59Z"/></svg>{{end}}

@@ -1,0 +1,59 @@
+# Two replicas of the application controller, on two workers. `make controller` builds the
+# image and puts its digest in the place of the word IMAGE. platform.yaml has the account.
+#
+# One replica leads, and the other waits with full caches. See cmd/application-controller.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: application-controller
+  namespace: platform-system
+  labels: {app.kubernetes.io/name: application-controller}
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app.kubernetes.io/name: application-controller}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: application-controller}
+    spec:
+      serviceAccountName: application-controller
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:                        # one lost worker must not take both replicas
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {app.kubernetes.io/name: application-controller}
+      containers:
+        - name: application-controller
+          image: IMAGE
+          env:
+            - {name: GOMEMLIMIT, value: 100MiB}   # below the limit, so Go collects its garbage in time
+          ports:
+            - {name: metrics, containerPort: 8080}
+            - {name: probes, containerPort: 8081}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /readyz, port: probes}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: probes}
+            periodSeconds: 10
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: application-controller, namespace: platform-system}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: application-controller}

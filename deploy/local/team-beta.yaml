@@ -1,0 +1,4 @@
+# The second tenant of the lab, with other people.
+name: team-beta
+developers: [omar]
+maintainers: [rita, lina] # a removal needs two: one asks for it, and another one approves

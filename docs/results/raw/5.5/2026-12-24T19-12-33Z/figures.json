@@ -1,0 +1,23 @@
+[
+ {
+  "cohort": "twice",
+  "attempts": 100,
+  "correct": 100,
+  "failed": 0,
+  "median": 0.0078,
+  "p95": 0.0163,
+  "max": 0.017,
+  "p95_interval": [
+   0.0153,
+   0.0169
+  ],
+  "mean_of_correct": 0.009130000000000001,
+  "rate_limited": 0,
+  "limit": {
+   "attempts": 100,
+   "correct": 100
+  },
+  "broken": [],
+  "kept": true
+ }
+]

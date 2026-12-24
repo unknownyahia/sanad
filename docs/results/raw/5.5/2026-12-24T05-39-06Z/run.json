@@ -1,0 +1,21 @@
+{
+  "check": "5.5",
+  "purpose": "campaign",
+  "started_at": "2026-12-24T05:39:06Z",
+  "finished_at": "2026-12-24T06:39:25Z",
+  "environment": {
+    "computer": "Intel(R) Core(TM) Ultra 7 155H, 8 threads",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "memory_mb": 10955,
+    "versions_lock_sha256": "83a31382200a992abcb5d00bb2d14763d2b5202c1a0fd94b295357d5f5d8bcaa"
+  },
+  "command": "lab/venv/bin/python -B tests/m5/m5_05_updates.py",
+  "exit_code": 0,
+  "expected": "every check passes",
+  "observed": "4 of 4 checks passed in 3615 s",
+  "skipped": [],
+  "result": "passed",
+  "lowest_available_memory_mb": 5907,
+  "files_with_secrets_removed": 0,
+  "commit_before_publication": "39630ac5eca64e45d65a17afae919793d54ccc9f"
+}

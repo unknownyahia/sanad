@@ -1,0 +1,20 @@
+# What the API server records: who changed what, as whom, and with which answer. It
+# never records request bodies, so no Secret value reaches the log. Used by kind.yaml.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+  # Heartbeats and events would fill the log and prove nothing.
+  - level: None
+    resources:
+      - {group: coordination.k8s.io, resources: [leases]}
+      - {group: "", resources: [events]}
+      - {group: events.k8s.io, resources: [events]}
+  # Every read or write of a Secret.
+  - level: Metadata
+    resources:
+      - {group: "", resources: [secrets]}
+  # Every other write, including refused ones.
+  - level: Metadata
+    verbs: [create, update, patch, delete, deletecollection]
+  - level: None

@@ -1,0 +1,21 @@
+{{define "top"}}
+<h1>{{.Title}}</h1>
+<p class="big">{{.Data.Title}}. {{.Data.Detail}}</p>
+{{end}}
+
+{{define "content"}}
+{{- $v := .}}
+{{- with .Data}}
+<section>
+  <p>You can send the same request again, as often as you like. If the first one has arrived, you get to its operation, and nothing is carried out twice.</p>
+  <form method="post" action="{{at "tenants" $v.Tenant "request"}}">
+    {{template "token" $v}}
+    {{range .Sent}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    <button>Send the same request again</button>
+  </form>
+  {{- if .Correlation}}
+  <p>The operator can find the first attempt by its correlation ID <span class="code">{{.Correlation}}</span>.</p>
+  {{- end}}
+</section>
+{{- end}}
+{{end}}

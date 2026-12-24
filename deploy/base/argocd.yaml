@@ -1,0 +1,73 @@
+# Argo CD settings that sync isolation depends on, see Security in docs/design.md.
+# Written for Argo CD 3.6.7. `make argocd` applies it over the core install,
+# which has no web server, no sign-in and no account with rights in every namespace
+# except the controller. It then restarts the controller and the repo server, because
+# they read the polling interval only at start-up.
+#
+# For the web page, run `argocd admin dashboard -n argocd` on your own machine.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+  labels: {app.kubernetes.io/part-of: argocd}
+data:
+  # Sync as the tenant's own account. A missing mapping fails the sync.
+  # Never add a catch-all mapping: it would hide a missing one.
+  application.sync.impersonation.enabled: "true"
+  application.sync.impersonation.enforced: "true"
+  # Argo CD sees a new commit after up to twice this interval, because the repo server
+  # caches the branch for the same time. The defaults (120s plus up to 60s of jitter)
+  # would use the whole 120 s latency target. Status older than 30 s counts as stale,
+  # so keep this at 15s or less. Forgejo is not on Argo CD's webhook list.
+  timeout.reconciliation: 10s
+  timeout.reconciliation.jitter: 0s
+  # Argo CD manages one kind of resource here, so it needs to read only that kind.
+  resource.inclusions: |
+    - apiGroups: [sanad.internal]
+      kinds: [Application]
+      clusters: ["*"]
+---
+# The install grants the controller every verb on every resource. This version removes
+# all write access. If impersonation is ever switched off, syncs run as the controller
+# and are refused instead of running with full rights.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argocd-application-controller
+  labels: {app.kubernetes.io/part-of: argocd}
+rules:
+  - apiGroups: [sanad.internal]
+    resources: [applications]
+    verbs: [get, list, watch]
+---
+# The status observer reads sync results here, and can change nothing.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: read-sync-status, namespace: argocd}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: read-sync-status, namespace: argocd}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: read-sync-status}
+subjects:
+  - {kind: ServiceAccount, name: status-observer, namespace: platform-system}
+---
+# No application can deploy anything through the default project.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  description: Locked. Use the tenant's own project.
+  sourceRepos: []
+  sourceNamespaces: []
+  destinations: []
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - {group: "*", kind: "*"}

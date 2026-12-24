@@ -1,0 +1,7 @@
+# A tenant of the lab. `make tenant FILE=deploy/local/team-alpha.yaml` sets it up, and brings
+# every later change of this file into force. People have the names that they sign in with.
+name: team-alpha
+developers: [dana]
+maintainers: [mona, rita]
+auditors: []
+quota: {pods: 30, cpu: "4", memory: 8Gi}

@@ -1,0 +1,9 @@
+{{define "top"}}
+<h1>{{.Title}}</h1>
+{{- with .Data}}
+<p class="big">{{.Text}}</p>
+<p><a class="button" href="{{.To}}">{{.Link}}</a></p>
+{{- end}}
+{{end}}
+
+{{define "content"}}{{end}}

@@ -1,0 +1,49 @@
+{
+  "realm": "sanad",
+  "displayName": "Sanad",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "defaultSignatureAlgorithm": "RS256",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "clients": [
+    {
+      "clientId": "sanad-cli",
+      "name": "The command line sanad",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["http://127.0.0.1/callback"],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "access.token.header.type.rfc9068": "true",
+        "use.refresh.tokens": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "the API is the audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.custom.audience": "sanad-api", "access.token.claim": "true", "id.token.claim": "false", "introspection.token.claim": "true"}
+        },
+        {
+          "name": "RFC 9068 asks for the claim client_id, and Keycloak only sends azp",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {"claim.name": "client_id", "claim.value": "sanad-cli", "jsonType.label": "String", "access.token.claim": "true",
+                     "id.token.claim": "false", "userinfo.token.claim": "false", "introspection.token.claim": "true"}
+        }
+      ]
+    }
+  ]
+}

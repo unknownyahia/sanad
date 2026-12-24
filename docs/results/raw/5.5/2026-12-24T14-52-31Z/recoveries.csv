@@ -1,0 +1,20 @@
+case,number,seconds,correct,requests,failed,slow,longest_without,detail
+leader,1,16.8388,yes,1368,0,0,0.1070,
+leader,2,17.7025,yes,1377,0,0,0.1110,
+leader,3,16.7262,yes,1367,0,0,0.1090,
+leader,4,14.7148,yes,1348,0,0,0.1090,
+leader,5,18.6061,yes,1386,0,0,0.1090,
+pod,1,3.3644,yes,1233,0,0,0.1040,
+pod,2,3.4142,yes,1234,0,0,0.1110,
+pod,3,8.3612,yes,1283,0,0,0.1100,
+pod,4,8.3586,yes,1283,0,0,0.1060,
+pod,5,7.3551,yes,1273,0,0,0.1100,
+worker,1,349.6668,yes,4696,329,0,1.2000,"sanad-worker2 with 2 Pods of the app. The platform stopped calling it Ready after 48.7 s, and called it Ready again after 353.7 s"
+worker,2,351.0432,yes,4710,440,53,30.1860,"sanad-worker3 with 1 Pod of the app, and with argocd-application-controller-0, argocd-redis-858d85dc4f-9p64t, argocd-repo-server-f547674c5-sgktb. The platform stopped calling it Ready after 28.8 s, and said at the end: Unknown observation_stale 3 of 3"
+worker,3,352.0448,yes,4721,366,116,20.1840,"sanad-worker with 1 Pod of the app. The platform stopped calling it Ready after 28.8 s, and called it Ready again after 354.0 s"
+load,1,45.2607,yes,1652,0,0,0.1210,
+load,2,36.2811,yes,1563,0,0,0.1260,
+load,3,55.2639,yes,1752,0,0,0.1330,
+load,4,80.2331,yes,2002,0,0,0.1390,
+load,5,50.2366,yes,1703,0,0,0.1320,
+blind,1,42.8876,yes,1407,0,0,0.1020,"five Pods 43 s after the metrics were back. ['FailedGetResourceMetric, metrics_unavailable after 62 s', 'FailedGetResourceMetric, metrics_unavailable after 71 s']"

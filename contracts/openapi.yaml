@@ -1,0 +1,1095 @@
+openapi: 3.1.0
+info:
+  title: Sanad API
+  version: 1.0.0-draft
+  summary: The contract between the platform and its clients.
+  description: |
+    The CLI and the portal use this API and nothing else.
+
+    **Every request that starts an operation** sends two headers. `Recovery-Epoch` is the value the client read from
+    `GET /v1/platform` before it created the key. `Idempotency-Key` is a new UUIDv7 for each
+    intent. After a timeout, repeat the same request with the same two values.
+
+    **An accepted request is not a finished one.** `202` returns an operation. Follow it at
+    `GET /v1/operations/{operationId}` until its state is final.
+servers:
+  - url: http://127.0.0.1:8081
+    description: The lab. It is published on this computer only.
+security:
+  - oidc: []
+tags:
+  - {name: platform, description: 'Settings, tenants and health'}
+  - {name: applications, description: Applications and the requests that change them}
+  - {name: operations, description: 'Progress, closing and audit'}
+  - {name: admin, description: Platform administrators only. A role in a tenant gives no access here.}
+
+paths:
+  /v1/platform:
+    get:
+      tags: [platform]
+      operationId: getPlatform
+      summary: Read the recovery epoch, write mode and published windows
+      responses:
+        '200':
+          description: Read this before creating an idempotency key.
+          headers: {Recovery-Epoch: {$ref: '#/components/headers/RecoveryEpoch'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Platform'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/tenants:
+    get:
+      tags: [platform]
+      operationId: listTenants
+      summary: List the caller's tenants and roles
+      responses:
+        '200':
+          description: Memberships of the authenticated principal
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, roles]
+                      properties:
+                        name: {$ref: '#/components/schemas/Name'}
+                        roles:
+                          type: array
+                          items: {type: string, enum: [developer, maintainer, auditor]}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/tenants/{tenant}/previews:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    post:
+      tags: [applications]
+      operationId: previewApplication
+      summary: Show the normalized spec, requested resources and policy findings. Changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, spec]
+              properties:
+                name: {$ref: '#/components/schemas/Name'}
+                spec: {$ref: '#/components/schemas/ApplicationSpecInput'}
+      responses:
+        '200':
+          description: What a request with this spec would ask for
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Preview'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Inadmissible'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/tenants/{tenant}/applications:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      tags: [applications]
+      operationId: listApplications
+      summary: List the applications of a tenant
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Cursor'}]
+      responses:
+        '200':
+          description: Applications in this tenant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Application'}}
+                  nextCursor: {type: string}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      tags: [applications]
+      operationId: createApplication
+      summary: Request a new application
+      parameters: &mutation
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+        - {$ref: '#/components/parameters/RecoveryEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, spec]
+              properties:
+                name: {$ref: '#/components/schemas/Name'}
+                spec: {$ref: '#/components/schemas/ApplicationSpecInput'}
+      responses: &mutationResponses
+        '200': {$ref: '#/components/responses/Replayed'}
+        '202': {$ref: '#/components/responses/Accepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/Inadmissible'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/tenants/{tenant}/applications/{application}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Application'}]
+    get:
+      tags: [applications]
+      operationId: getApplication
+      summary: Show one application and its live health
+      responses:
+        '200':
+          description: Desired release, live health, latest operation and observation time
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Application'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/tenants/{tenant}/applications/{application}/releases:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Application'}]
+    get:
+      tags: [applications]
+      operationId: listReleases
+      summary: What has been on main. Releases with rollbackEligible true can be restored.
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Cursor'}]
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Release'}}
+                  nextCursor: {type: string}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/tenants/{tenant}/applications/{application}/changes:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Application'}]
+    post:
+      tags: [applications]
+      operationId: updateApplication
+      summary: Request a changed configuration
+      parameters: *mutation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [baseRelease, spec]
+              properties:
+                baseRelease: {$ref: '#/components/schemas/ReleaseId'}
+                spec: {$ref: '#/components/schemas/ApplicationSpecInput'}
+      responses: *mutationResponses
+
+  /v1/tenants/{tenant}/applications/{application}/rollback:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Application'}]
+    post:
+      tags: [applications]
+      operationId: rollbackApplication
+      summary: Request a verified release again, as a new reviewed release
+      description: While another operation is open for the app, this returns `409 app_operation_in_progress`. Close that operation first.
+      parameters: *mutation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [baseRelease, targetRelease]
+              properties:
+                baseRelease: {$ref: '#/components/schemas/ReleaseId'}
+                targetRelease: {$ref: '#/components/schemas/ReleaseId'}
+      responses: *mutationResponses
+
+  /v1/tenants/{tenant}/applications/{application}/decommission:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Application'}]
+    post:
+      tags: [applications]
+      operationId: decommissionApplication
+      summary: Request removal of the workload. The name stays reserved until archive.
+      parameters: *mutation
+      requestBody: &confirmed
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [baseRelease, confirmName]
+              properties:
+                baseRelease: {$ref: '#/components/schemas/ReleaseId'}
+                confirmName: {description: Must equal the application name., $ref: '#/components/schemas/Name'}
+      responses: *mutationResponses
+
+  /v1/tenants/{tenant}/applications/{application}/archive:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Application'}]
+    post:
+      tags: [applications]
+      operationId: archiveApplication
+      summary: Request removal of a decommissioned app's record from Git and the cluster. Frees the name.
+      parameters: *mutation
+      requestBody: *confirmed
+      responses: *mutationResponses
+
+  /v1/tenants/{tenant}/operations:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      tags: [operations]
+      operationId: listOperations
+      summary: List operations of a tenant
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {name: application, in: query, schema: {$ref: '#/components/schemas/Name'}}
+        - {name: open, in: query, description: Only operations that are not final., schema: {type: boolean}}
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Operation'}}
+                  nextCursor: {type: string}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/operations/{operationId}:
+    parameters: [{$ref: '#/components/parameters/OperationId'}]
+    get:
+      tags: [operations]
+      operationId: getOperation
+      summary: Follow one operation
+      responses:
+        '200':
+          description: The operation, even if its outcome is a failure
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/operations/{operationId}/close:
+    parameters: [{$ref: '#/components/parameters/OperationId'}]
+    post:
+      tags: [operations]
+      operationId: closeOperation
+      summary: Withdraw a request, or stop waiting for a merged release
+      description: |
+        Before the merge, the requester or a maintainer withdraws the request. It ends as `Cancelled` at once.
+
+        After the merge, a maintainer stops waiting. The operation ends as `Failed` or `Degraded` once the
+        merge commit, Argo CD's result and the live workload are recorded. The merged spec stays in force
+        until a new release replaces it, and rollback becomes available.
+
+        While a merge is running this returns `409 merge_started`. Read the operation again and repeat.
+        No idempotency key is needed: closing twice returns `409 operation_closed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [comment]
+              properties:
+                comment: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200':
+          description: Withdrawn. The operation is final.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '202':
+          description: The merged release will close when its evidence is recorded.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/tenants/{tenant}/audit:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      tags: [operations]
+      operationId: listAuditEvents
+      summary: Tenant audit events, for auditors and maintainers
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {name: since, in: query, schema: {type: string, format: date-time}}
+        - {name: until, in: query, schema: {type: string, format: date-time}}
+      responses:
+        '200':
+          description: Oldest first, so a cursor never skips an event
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Event'}}
+                  nextCursor: {type: string}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/admin/tenants:
+    get:
+      tags: [admin]
+      operationId: adminListTenants
+      summary: List every tenant
+      responses:
+        '200':
+          description: Every tenant with its onboarding status and quota
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Tenant'}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      tags: [admin]
+      operationId: adminCreateTenant
+      summary: Start tenant onboarding
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, quota]
+              properties:
+                name: {$ref: '#/components/schemas/Name'}
+                quota: {$ref: '#/components/schemas/Quota'}
+      responses:
+        '202':
+          description: Onboarding started. Repeating the same name and quota returns the same tenant.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Tenant'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/Inadmissible'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/admin/tenants/{tenant}/quota:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    put:
+      tags: [admin]
+      operationId: adminSetQuota
+      summary: Set a tenant's quota
+      description: New requests are compared with it at once. The cluster enforces it a few seconds later, and then `quotaInForce` is true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Quota'}
+      responses:
+        '200':
+          description: The tenant with its new quota
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Tenant'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/admin/write-mode:
+    get:
+      tags: [admin]
+      operationId: adminGetWriteMode
+      summary: Show whether new work is paused, by whom, and what has to be settled before it can begin again
+      responses:
+        '200':
+          description: The mode now in force
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WriteMode'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+    put:
+      tags: [admin]
+      operationId: adminSetWriteMode
+      summary: Pause or reopen new work
+      description: |
+        The recovery runbook alone leaves `recovery` mode. This route cannot. It also does not open the platform while
+        `main` of a tenant holds a change from outside or somebody has emergency access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode, comment]
+              properties:
+                mode: {type: string, enum: [open, restricted]}
+                comment: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200':
+          description: The mode now in force
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WriteMode'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/admin/revocations:
+    get:
+      tags: [admin]
+      operationId: adminListRevocations
+      summary: List the revoked images, newest first
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: Every revocation, and whether it is in force already
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Revocation'}}
+                  nextCursor: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      tags: [admin]
+      operationId: adminRevokeImage
+      summary: Revoke an image. That is final.
+      description: |
+        New requests with the image are refused at once. The merge service then writes the revocation into the recovery
+        ledger and into the cluster's list. From then on no Pod can start with the image. Pods that run go on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [image, comment]
+              properties:
+                image: {type: string, maxLength: 512, description: 'The digest, alone or at the end of a reference', pattern: '^([a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@)?sha256:[a-f0-9]{64}$'}
+                comment: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '202':
+          description: The revocation. Read the list again until `inForce` is true. Repeating it changes nothing.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Revocation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /v1/admin/events:
+    get:
+      tags: [admin]
+      operationId: adminListEvents
+      summary: What was changed in the settings, tenants, roles and images, newest first
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {name: since, in: query, schema: {type: string, format: date-time}}
+        - {name: until, in: query, schema: {type: string, format: date-time}}
+      responses:
+        '200':
+          description: Every change, whoever made it and in whichever way
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AdminEvent'}}
+                  nextCursor: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+
+  /healthz:
+    get:
+      tags: [platform]
+      operationId: getLiveness
+      summary: Liveness probe
+      security: []
+      responses:
+        '200': {description: The process is running}
+  /readyz:
+    get:
+      tags: [platform]
+      operationId: getReadiness
+      summary: Readiness probe
+      security: []
+      responses:
+        '200': {description: The process can serve requests}
+        '503': {description: A required dependency is unavailable}
+
+components:
+  securitySchemes:
+    oidc:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT access token (RFC 9068)
+
+  headers:
+    RecoveryEpoch:
+      description: The active recovery epoch
+      schema: {$ref: '#/components/schemas/RecoveryEpoch'}
+
+  parameters:
+    Tenant: {name: tenant, in: path, required: true, schema: {$ref: '#/components/schemas/Name'}}
+    Application: {name: application, in: path, required: true, schema: {$ref: '#/components/schemas/Name'}}
+    OperationId: {name: operationId, in: path, required: true, schema: {type: string, format: uuid}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    Cursor: {name: cursor, in: query, schema: {type: string, maxLength: 512}}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A UUIDv7 created for this intent. Its timestamp lets the server refuse a key that is older than the published window.
+      schema: {type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'}
+    RecoveryEpoch:
+      name: Recovery-Epoch
+      in: header
+      required: true
+      description: The epoch read before the key was created. A request without it returns `400 invalid_request`.
+      schema: {$ref: '#/components/schemas/RecoveryEpoch'}
+
+  responses:
+    Accepted:
+      description: Recorded durably. The operation has started.
+      headers:
+        Location: {description: The operation's status resource, schema: {type: string, format: uri-reference}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Operation'}
+    Replayed:
+      description: The same request was accepted earlier. This is its operation.
+      headers:
+        Location: {description: The operation's status resource, schema: {type: string, format: uri-reference}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Operation'}
+    BadRequest: {description: '`invalid_request`', content: &problem {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    Unauthenticated: {description: '`unauthenticated`', content: *problem}
+    Forbidden: {description: '`forbidden`', content: *problem}
+    NotFound: {description: '`not_found`. Also returned for a resource the caller may not know about.', content: *problem}
+    Conflict:
+      description: >-
+        `idempotency_conflict`, `idempotency_expired`, `app_operation_in_progress`, `base_revision_conflict`,
+        `lifecycle_conflict`, `recovery_reconciliation_required`, `merge_started`, `operation_closed` or `write_mode_conflict`
+      content: *problem
+    TooLarge: {description: '`request_too_large`. The limit is 64 KiB.', content: *problem}
+    UnsupportedMediaType: {description: '`unsupported_media_type`', content: *problem}
+    Inadmissible: {description: '`invalid_spec`, `policy_denied` or `rollback_ineligible`', content: *problem}
+    Throttled:
+      description: '`throttled`'
+      headers: {Retry-After: {required: true, schema: {type: integer}}}
+      content: *problem
+    Unavailable:
+      description: '`dependency_unavailable` or `restricted_mode`'
+      headers: {Retry-After: {schema: {type: integer}}}
+      content: *problem
+    Failure: {description: '`internal_error`, or one of the errors above', content: *problem}
+
+  schemas:
+    Name: {type: string, maxLength: 40, pattern: '^[a-z]([-a-z0-9]{0,38}[a-z0-9])?$'}
+    ReleaseId: {type: string, maxLength: 40, pattern: '^rel-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'}
+    LifecycleId: {type: string, maxLength: 39, pattern: '^lc-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'}
+    RecoveryEpoch: {type: string, pattern: '^[1-9][0-9]*-[0-9a-f]{32}$'}
+    Fingerprint: {type: string, pattern: '^v1:[0-9a-f]{64}$'}
+
+    Platform:
+      type: object
+      required: [apiVersion, recoveryEpoch, writeMode, idempotencyWindowSeconds, reviewWindowSeconds, rolloutWindowSeconds,
+                 freshnessSeconds]
+      properties:
+        apiVersion: {type: string, const: v1}
+        recoveryEpoch: {$ref: '#/components/schemas/RecoveryEpoch'}
+        writeMode: {type: string, enum: [open, restricted, recovery]}
+        idempotencyWindowSeconds: {type: integer, description: How long a request may be retried with its original key.}
+        reviewWindowSeconds: {type: integer}
+        rolloutWindowSeconds: {type: integer}
+        freshnessSeconds: {type: integer, description: Health becomes Unknown when its observation is older than this.}
+
+    # What a developer writes. Only image, port and resources are required.
+    ApplicationSpecInput:
+      type: object
+      additionalProperties: false
+      required: [image, port, resources]
+      properties:
+        image: {type: string, maxLength: 512, pattern: '^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$', description: 'Approved registry, pinned by digest: registry/repository@sha256:...'}
+        port: {type: integer, minimum: 1024, maximum: 65535}
+        resources:
+          type: object
+          additionalProperties: false
+          required: [requests, limits]
+          properties:
+            requests: &amounts
+              type: object
+              additionalProperties: false
+              required: [cpu, memory]
+              properties:
+                cpu: {type: string, maxLength: 12, examples: [100m, '0.5']}
+                memory: {type: string, maxLength: 12, examples: [128Mi, 1Gi]}
+            limits: *amounts
+        scaling:
+          type: object
+          additionalProperties: false
+          properties:
+            mode: {type: string, enum: [fixed, auto], default: fixed}
+            replicas: {type: integer, minimum: 1, maximum: 20, default: 2, description: Fixed mode only.}
+            minReplicas: {type: integer, minimum: 1, maximum: 20, description: Auto mode only.}
+            maxReplicas: {type: integer, minimum: 1, maximum: 20, description: Auto mode only.}
+            targetCPUUtilization: {type: integer, minimum: 10, maximum: 90, default: 65, description: Auto mode only.}
+        health:
+          type: object
+          additionalProperties: false
+          properties:
+            readinessPath: {type: string, maxLength: 128, pattern: '^/[A-Za-z0-9._~/-]*$', default: /ready}
+            livenessPath: {type: string, maxLength: 128, pattern: '^/[A-Za-z0-9._~/-]*$', default: /health}
+            startupPath: {type: string, maxLength: 128, pattern: '^/[A-Za-z0-9._~/-]*$', default: /health}
+        disruption:
+          type: object
+          additionalProperties: false
+          properties:
+            minAvailable: {type: integer, minimum: 0, maximum: 19, description: 'Defaults to 1, or to 0 for a single replica.'}
+        config:
+          type: object
+          additionalProperties: false
+          properties:
+            nonSecret: {type: object, maxProperties: 50, additionalProperties: {type: string, maxLength: 1024}}
+            secretRefs:
+              type: array
+              maxItems: 20
+              items: &secretRef
+                type: object
+                additionalProperties: false
+                required: [env, secret, key]
+                properties:
+                  env: {type: string, maxLength: 63, pattern: '^[A-Z][A-Z0-9_]*$'}
+                  secret: {type: string, maxLength: 63, pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'}
+                  key: {type: string, maxLength: 63, pattern: '^[-._a-zA-Z0-9]+$'}
+        exposure: {type: string, enum: [internal], default: internal}
+
+    # The normal form that is reviewed, stored in Git and fingerprinted. The same
+    # fields as the Application resource, without the generated IDs.
+    ApplicationSpec:
+      type: object
+      required: [image, port, resources, scaling, health, disruption, config, exposure]
+      properties:
+        image: {type: string, maxLength: 512, pattern: '^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'}
+        port: {type: integer, minimum: 1024, maximum: 65535}
+        resources:
+          type: object
+          required: [requests, limits]
+          properties:
+            requests: &normalAmounts
+              type: object
+              required: [cpu, memory]
+              properties:
+                cpu: {type: string, maxLength: 8, pattern: '^[1-9][0-9]*m$'}
+                memory: {type: string, maxLength: 9, pattern: '^[1-9][0-9]*Mi$'}
+            limits: *normalAmounts
+        scaling:
+          type: object
+          required: [mode]
+          properties:
+            mode: {type: string, enum: [fixed, auto]}
+            replicas: {type: integer, minimum: 1, maximum: 20}
+            minReplicas: {type: integer, minimum: 1, maximum: 20}
+            maxReplicas: {type: integer, minimum: 1, maximum: 20}
+            targetCPUUtilization: {type: integer, minimum: 10, maximum: 90}
+        health:
+          type: object
+          required: [readinessPath, livenessPath, startupPath]
+          properties:
+            readinessPath: &path {type: string, maxLength: 128, pattern: '^/[A-Za-z0-9._~/-]*$'}
+            livenessPath: *path
+            startupPath: *path
+        disruption:
+          type: object
+          required: [minAvailable]
+          properties:
+            minAvailable: {type: integer, minimum: 0, maximum: 19}
+        config:
+          type: object
+          required: [nonSecret, secretRefs]
+          properties:
+            nonSecret: {type: object, maxProperties: 50, additionalProperties: {type: string, maxLength: 1024}}
+            secretRefs:
+              type: array
+              maxItems: 20
+              items:
+                type: object
+                required: [env, secret, key]
+                properties:
+                  env: {type: string, maxLength: 63, pattern: '^[A-Z][A-Z0-9_]*$'}
+                  secret: {type: string, maxLength: 63, pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'}
+                  key: {type: string, maxLength: 63, pattern: '^[-._a-zA-Z0-9]+$'}
+        exposure: {type: string, enum: [internal]}
+
+    Preview:
+      type: object
+      required: [normalizedSpec, specFingerprint, requested, findings]
+      properties:
+        normalizedSpec: {$ref: '#/components/schemas/ApplicationSpec'}
+        specFingerprint: {$ref: '#/components/schemas/Fingerprint'}
+        requested:
+          type: object
+          description: Totals at the largest replica count plus one surge Pod
+          required: [pods, cpuMillicores, memoryMebibytes, withinQuota]
+          properties:
+            pods: {type: integer}
+            cpuMillicores: {type: integer}
+            memoryMebibytes: {type: integer}
+            withinQuota: {type: boolean}
+        findings:
+          type: array
+          items:
+            type: object
+            required: [field, message, blocking]
+            properties:
+              field: {type: string}
+              message: {type: string}
+              blocking: {type: boolean}
+
+    Application:
+      type: object
+      required: [name, tenant, lifecycleId, lifecycleState, health]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        tenant: {$ref: '#/components/schemas/Name'}
+        lifecycleId: {$ref: '#/components/schemas/LifecycleId'}
+        lifecycleState: {type: string, enum: [pending, active, retired, archived]}
+        desiredRelease: {$ref: '#/components/schemas/ReleaseId'}
+        spec:
+          description: The configuration of desiredRelease. A changed request can start from it. Only the answer for one app has it.
+          $ref: '#/components/schemas/ApplicationSpec'
+        servingRelease:
+          description: The release whose Pods receive traffic now. It can differ from desiredRelease during or after a failed rollout.
+          $ref: '#/components/schemas/ReleaseId'
+        health:
+          type: object
+          required: [status]
+          properties:
+            status: {type: string, enum: [Ready, Progressing, Degraded, Blocked, Unknown, Deleted]}
+            reason: {$ref: '#/components/schemas/ReasonCode'}
+            observedAt: {type: string, format: date-time, description: Absent until the app is first observed.}
+            lastKnown: {type: string, enum: [Ready, Progressing, Degraded, Blocked, Deleted], description: Present when status is Unknown.}
+            replicas:
+              type: object
+              properties:
+                desired: {type: integer}
+                available: {type: integer}
+        latestOperation: {type: string, format: uuid}
+
+    Release:
+      type: object
+      required: [id, operationId, state, specFingerprint, createdAt, rollbackEligible]
+      properties:
+        id: {$ref: '#/components/schemas/ReleaseId'}
+        operationId: {type: string, format: uuid}
+        state: {$ref: '#/components/schemas/OperationState'}
+        specFingerprint: {$ref: '#/components/schemas/Fingerprint'}
+        image: {type: string}
+        mergeCommit: {type: string}
+        createdAt: {type: string, format: date-time}
+        verifiedAt: {type: string, format: date-time}
+        rollbackEligible: {type: boolean}
+
+    Operation:
+      type: object
+      required: [id, tenant, application, type, state, final, requestedBy, createdAt, updatedAt, deadlineAt, nextAction]
+      properties:
+        id: {type: string, format: uuid}
+        tenant: {$ref: '#/components/schemas/Name'}
+        application: {$ref: '#/components/schemas/Name'}
+        type: {type: string, enum: [create, update, rollback, decommission, archive]}
+        state: {$ref: '#/components/schemas/OperationState'}
+        final: {type: boolean, description: True when the state will not change again.}
+        reason: {$ref: '#/components/schemas/ReasonCode'}
+        message: {type: string, maxLength: 500}
+        releaseId: {$ref: '#/components/schemas/ReleaseId'}
+        requestedBy: {type: string}
+        reviewedBy: {type: string}
+        reviewUrl: {type: string, format: uri, description: Present from AwaitingApproval on.}
+        mergeCommit: {type: string}
+        verifiedRevision: {type: string, description: 'The Git revision at which the release was proved Ready, Deleted or Archived.'}
+        observedAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        deadlineAt: {type: string, format: date-time, description: The review deadline before the merge and the rollout deadline after it.}
+        nextAction: {type: string, description: One plain sentence saying who has to do what.}
+        events: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Event'}}
+
+    Event:
+      type: object
+      required: [operationId, sequence, toState, actor, occurredAt]
+      properties:
+        operationId: {type: string, format: uuid}
+        sequence: {type: integer}
+        fromState: {$ref: '#/components/schemas/OperationState'}
+        toState: {$ref: '#/components/schemas/OperationState'}
+        reason: {$ref: '#/components/schemas/ReasonCode'}
+        actor: {type: string}
+        occurredAt: {type: string, format: date-time}
+
+    OperationState:
+      type: string
+      description: The first ten are open. The last nine are final.
+      enum:
+        - Accepted
+        - PreparingChange
+        - AwaitingApproval
+        - Merging
+        - ReconciliationRequired
+        - Approved
+        - Syncing
+        - Progressing
+        - Blocked
+        - ObservationUnknown
+        - Ready
+        - Deleted
+        - Archived
+        - Rejected
+        - Cancelled
+        - Conflict
+        - Failed
+        - Degraded
+        - Superseded
+
+    ReasonCode:
+      type: string
+      description: |
+        Why an operation or an app is in its current state.
+
+        | Code | Meaning | Who acts |
+        | --- | --- | --- |
+        | `awaiting_review` | No current approval from an eligible maintainer | Maintainer |
+        | `approval_not_independent` | The requester has approved the proposal, so it cannot merge | Requester: take the approval back. Another maintainer approves. |
+        | `proposal_changed` | The proposal in the forge is closed, or it no longer matches the accepted request | Requester: withdraw and submit again. Only the operator can open a closed proposal again. |
+        | `repository_busy` | Another merge is running in this tenant's repository | Nobody; it continues by itself |
+        | `outside_change` | `main` was changed outside the platform, so merging stopped | Operator |
+        | `forge_unavailable` | The forge cannot be reached | Operator |
+        | `merge_unresolved` | A merge response was lost | Platform, then operator |
+        | `restricted_mode` | The operator has paused all new work, so nothing is merged | Operator |
+        | `evidence_pending` | The merge record has not reached the recovery store, or the cluster's lifecycle register | Operator |
+        | `image_unverified` | The image is not checked and copied to the recovery store yet | Nobody, while it is being copied. Operator, if the registry, the recovery store or the cluster does not answer |
+        | `policy_blocked` | Policy denies the release, or the image has no valid signature and provenance | Developer: request an allowed release |
+        | `image_revoked` | The image digest was revoked. Pods that run go on, and no new one starts. | Developer: request an allowed digest |
+        | `sync_denied` | Admission refused the sync | Operator |
+        | `sync_failed` | Argo CD or the controller could not apply the change | Operator |
+        | `quota_exceeded` | The tenant quota has no room | Developer or operator |
+        | `unschedulable` | No worker has room for the Pods | Operator |
+        | `image_pull_failed` | The image cannot be pulled | Developer or operator |
+        | `not_healthy` | New Pods do not become Ready | Developer |
+        | `observation_stale` | Argo CD, the cluster or the observer gives no current evidence | Operator |
+        | `metrics_unavailable` | The app is `Ready`. Its autoscaler gets no load figures, so the number of Pods stays as it is | Operator |
+        | `cleanup_incomplete` | Some of the workload remains | Operator |
+        | `withdrawn` | The requester withdrew | Nobody |
+        | `rejected_by_reviewer` | A maintainer requested changes | Developer: submit a new request |
+        | `review_expired` | The review deadline passed | Developer: submit again |
+        | `base_changed` | The app changed outside this request | Developer: submit against the new base |
+        | `closed_by_maintainer` | A maintainer stopped waiting | Developer: roll back or submit a fix |
+        | `rollout_deadline` | The release was not complete before its deadline | Developer: roll back or submit a fix |
+        | `replaced_by_admin_change` | An administrative Git change replaced the release | Nobody |
+        | `outcome_lost` | After a restore, nobody knows how this release ended. A later one was merged since then. | Nobody |
+      enum: [awaiting_review, approval_not_independent, proposal_changed, repository_busy, outside_change, forge_unavailable,
+             merge_unresolved, restricted_mode, evidence_pending, image_unverified, policy_blocked, image_revoked,
+             sync_denied, sync_failed, quota_exceeded, unschedulable, image_pull_failed, not_healthy,
+             observation_stale, metrics_unavailable, cleanup_incomplete, withdrawn, rejected_by_reviewer, review_expired, base_changed,
+             closed_by_maintainer, rollout_deadline, replaced_by_admin_change, outcome_lost]
+
+    ProblemCode:
+      type: string
+      description: |
+        | Code | Status | What the client does next |
+        | --- | --- | --- |
+        | `invalid_request` | 400 | Correct the request. Missing epoch or key and malformed JSON end here. |
+        | `unauthenticated` | 401 | Sign in again. |
+        | `forbidden` | 403 | Ask for the role. The resource is visible to the caller. |
+        | `not_found` | 404 | Check the name and tenant. |
+        | `idempotency_conflict` | 409 | Create a new key for the new intent. |
+        | `idempotency_expired` | 409 | Check the app's history, then submit with a new key. |
+        | `app_operation_in_progress` | 409 | Follow or close the open operation. |
+        | `base_revision_conflict` | 409 | Read the app again and submit against its current release. |
+        | `lifecycle_conflict` | 409 | The app is retired, or the name is still reserved until archive. |
+        | `recovery_reconciliation_required` | 409 | Check the app's history. The first attempt may have been lost or applied. |
+        | `merge_started` | 409 | Read the operation again after Retry-After. |
+        | `operation_closed` | 409 | The operation is final. |
+        | `write_mode_conflict` | 409 | Settle what the detail names. Then ask again to open the platform. |
+        | `request_too_large` | 413 | Send a smaller body. |
+        | `unsupported_media_type` | 415 | Send application/json. |
+        | `invalid_spec` | 422 | Correct the listed fields. |
+        | `policy_denied` | 422 | Change the spec to satisfy policy. |
+        | `rollback_ineligible` | 422 | Choose a release with rollbackEligible true. |
+        | `throttled` | 429 | Wait for Retry-After. The detail says whether you, your tenant, or its open requests are too many. |
+        | `internal_error` | 500 | Repeat with the same key and epoch. Report the correlation ID. |
+        | `dependency_unavailable` | 503 | Repeat later with the same key and epoch. |
+        | `restricted_mode` | 503 | New work is paused. Reads still work. |
+      enum: [invalid_request, unauthenticated, forbidden, not_found, idempotency_conflict, idempotency_expired,
+             app_operation_in_progress, base_revision_conflict, lifecycle_conflict, recovery_reconciliation_required,
+             merge_started, operation_closed, write_mode_conflict, request_too_large, unsupported_media_type, invalid_spec,
+             policy_denied, rollback_ineligible, throttled, internal_error, dependency_unavailable, restricted_mode]
+
+    Problem:
+      description: RFC 9457 problem details
+      type: object
+      required: [type, title, status, code, correlationId]
+      properties:
+        type: {type: string, format: uri-reference, examples: [/problems/app_operation_in_progress]}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string, format: uri-reference}
+        code: {$ref: '#/components/schemas/ProblemCode'}
+        correlationId: {type: string}
+        operationId: {type: string, format: uuid, description: The open or original operation. Present only when the caller may read it.}
+        violations:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: {type: string, examples: [spec.resources.limits.cpu]}
+              message: {type: string}
+
+    Quota:
+      type: object
+      additionalProperties: false
+      required: [pods, cpuMillicores, memoryMebibytes]
+      properties:
+        pods: {type: integer, minimum: 1, maximum: 10000}
+        cpuMillicores: {type: integer, minimum: 100, maximum: 10000000}
+        memoryMebibytes: {type: integer, minimum: 128, maximum: 100000000}
+
+    Tenant:
+      type: object
+      required: [name, status, quota, quotaInForce]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        status: {type: string, enum: [Provisioning, Active, Failed]}
+        reason: {type: string}
+        quota: {$ref: '#/components/schemas/Quota'}
+        quotaInForce: {type: boolean, description: False while the cluster still has the quota from before.}
+
+    WriteMode:
+      type: object
+      required: [mode, unfinished, obstacles]
+      properties:
+        mode: {type: string, enum: [open, restricted, recovery]}
+        comment: {type: string, description: Why the mode was changed last}
+        changedBy: {type: string, description: 'A person, or the process that has paused new work by itself'}
+        changedAt: {type: string, format: date-time}
+        unfinished:
+          type: object
+          description: Work from before the pause that still goes on. With both numbers at 0, nothing of it is left.
+          required: [merges, jobs]
+          properties:
+            merges: {type: integer, description: Merges whose outcome or whose record in the recovery ledger is not complete}
+            jobs: {type: integer, description: Proposals that the Git worker is writing at this moment}
+        obstacles:
+          type: array
+          description: What has to be settled before the platform can be opened
+          items:
+            type: object
+            required: [kind, tenant, since, message]
+            properties:
+              kind: {type: string, enum: [outside_change, emergency_access]}
+              tenant: {$ref: '#/components/schemas/Name'}
+              person: {type: string, description: Who has the emergency access}
+              since: {type: string, format: date-time}
+              expiresAt: {type: string, format: date-time, description: The end of the emergency access}
+              message: {type: string, description: One plain sentence saying who has to do what.}
+
+    Revocation:
+      type: object
+      required: [image, inForce, revokedAt, applications]
+      properties:
+        image: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        inForce: {type: boolean, description: False until the recovery ledger and the cluster have it}
+        comment: {type: string}
+        revokedBy: {type: string, description: 'Absent if the revocation came from the recovery ledger'}
+        revokedAt: {type: string, format: date-time}
+        applications:
+          type: array
+          description: Apps that need the image now. Their Pods go on, but a Pod that is lost does not come back.
+          items:
+            type: object
+            required: [tenant, application]
+            properties:
+              tenant: {$ref: '#/components/schemas/Name'}
+              application: {$ref: '#/components/schemas/Name'}
+
+    AdminEvent:
+      type: object
+      required: [number, kind, change, before, after, actor, occurredAt]
+      properties:
+        number: {type: integer}
+        kind: {type: string, enum: [platform, tenant, role, forge_account, administrator, image, emergency_access]}
+        change: {type: string, enum: [added, changed, removed]}
+        tenant: {$ref: '#/components/schemas/Name'}
+        person: {type: string, description: Whom the change is about}
+        before: {type: object, description: The values that are no longer true}
+        after: {type: object, description: The values that came instead}
+        actor: {type: string, description: 'A person, a process, or `operator` for a command on the platform''s own computer'}
+        comment: {type: string}
+        occurredAt: {type: string, format: date-time}

@@ -1,0 +1,9 @@
+# deploy/monitoring/dashboards.py makes the dashboards. A change in the browser cannot be saved,
+# because the next start would take it back.
+apiVersion: 1
+providers:
+  - name: sanad
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options: {path: /etc/sanad/dashboards}

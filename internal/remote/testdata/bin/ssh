@@ -1,0 +1,39 @@
+#!/bin/sh
+# Stands in for ssh here and for sshd on the recovery store, in the tests of this package. The
+# home folder there is $STORE_HOME, with an authorized_keys of its own. If $STORE_HOST is set, it
+# is on that computer, and the real ssh reaches it with the key of whoever runs the tests.
+set -eu
+quote() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
+there() { # A COMMAND LINE
+  if [ -n "${STORE_HOST-}" ]; then
+    # The real store may be in the same home folder, with the same names. So nothing runs outside of $STORE_HOME.
+    /usr/bin/ssh -o BatchMode=yes "$STORE_HOST" "cd ${STORE_HOME:?} || exit 1; export HOME=\$PWD; $1"
+  else
+    (cd "${STORE_HOME:?}" && HOME=$PWD sh -c "$1")
+  fi
+}
+
+key=
+while :; do
+  case $1$2 in
+  -oIdentityFile=*)
+    key=${2#IdentityFile=\"}
+    key=${key%\"}
+    ;;
+  -F* | -o* | -p*) ;;
+  *) break ;;
+  esac
+  shift 2
+done
+shift # the name of the computer
+if [ -z "$key" ]; then
+  there "$*" # the operator's own key has a shell
+  exit
+fi
+line=$(there "cat .ssh/authorized_keys" </dev/null | grep -F " $(cut -d ' ' -f 1,2 "$key.pub") ") || {
+  echo "Permission denied (publickey)." >&2
+  exit 255
+}
+command=$(printf '%s\n' "$line" | sed -n 's/^restrict,command="\([^"]*\)" .*/\1/p')
+[ -n "$command" ] || exit 254 # sshd would give this key a shell
+there "export SSH_ORIGINAL_COMMAND=$(quote "$*") && $command"

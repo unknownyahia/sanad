@@ -1,0 +1,25 @@
+{{define "top"}}
+<div class="head">
+  <div class="say">
+    <h1>{{.Title}}</h1>
+    <p class="big">Every step of every request, oldest first. <span class="soft">Nobody can change or delete one.</span></p>
+  </div>
+  {{template "between" .}}
+</div>
+{{end}}
+
+{{define "content"}}
+{{- with .Data}}
+{{- if .Items}}
+{{template "table" "Audit trail"}}
+<table class="rows rail">
+  <thead><tr><th scope="col">Time</th><th scope="col">Operation</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Reason</th><th scope="col">By</th></tr></thead>
+  <tbody>{{range .Items}}<tr><td class="brief">{{template "time" .At}}</td><td class="end"><a href="{{at "operations" .Operation}}">{{template "id" .Operation}}</a></td><td class="none">{{with .From}}{{.}}{{else}}new{{end}}</td><td class="end">{{template "state" .To}}</td><td class="code">{{.Reason}}</td><td class="brief end">{{.Actor}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{- else}}
+<p class="empty">Nothing was found.</p>
+{{- end}}
+{{template "more" .}}
+{{- end}}
+{{end}}

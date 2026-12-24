@@ -1,0 +1,96 @@
+# The monitoring beside the lab cluster. `make monitoring` starts it, and http://127.0.0.1:3001 shows
+# the dashboards.
+#
+# The platform's processes answer on 127.0.0.1 only, and no container reaches that. So these
+# containers use the network of this computer itself, and each of them is told to listen on
+# 127.0.0.1 as well. They run as your own user, because their credentials belong to it.
+#
+# Together they may take 1 GB, as docs/measurement-protocol.md allows.
+#
+# A test starts a second monitoring beside this one. The names in capitals are for that.
+name: ${MONITORING:-sanad-monitoring}
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
+    network_mode: host
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    mem_limit: 288m
+    memswap_limit: 288m
+    environment: {GOMEMLIMIT: 250MiB}
+    command:
+      - --config.file=/etc/sanad/prometheus.yml
+      - --web.listen-address=127.0.0.1:${PROMETHEUS:-9090}
+      - --storage.tsdb.path=/data
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ${WORK:-../../lab/monitoring}/config:/etc/sanad:ro
+      - ${WORK:-../../lab/monitoring}/prometheus:/data
+      - ${SECRETS:-../../lab/secrets}/prometheus:/run/secrets:ro
+    healthcheck: &healthy
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:${PROMETHEUS:-9090}/-/ready"]
+      interval: 3s
+      retries: 40
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    network_mode: host
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    mem_limit: 96m
+    memswap_limit: 96m
+    command:
+      - --config.file=/etc/sanad/alertmanager.yml
+      - --web.listen-address=127.0.0.1:${ALERTMANAGER:-9093}
+      - --cluster.listen-address=                  # there is only one, so it talks to no other
+      - --storage.path=/data
+    volumes:
+      - ${WORK:-../../lab/monitoring}/config:/etc/sanad:ro
+      - ${WORK:-../../lab/monitoring}/alertmanager:/data
+      - ${SECRETS:-../../lab/secrets}/alertmanager:/run/secrets:ro
+    healthcheck:
+      <<: *healthy
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:${ALERTMANAGER:-9093}/-/ready"]
+
+  probes:
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+    network_mode: host
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    mem_limit: 64m
+    memswap_limit: 64m
+    command: ["--config.file=/etc/sanad/probes.yml", "--web.listen-address=127.0.0.1:${PROBES:-9115}"]
+    volumes: ["${WORK:-../../lab/monitoring}/config:/etc/sanad:ro"]
+    healthcheck:
+      <<: *healthy
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:${PROBES:-9115}/-/healthy"]
+
+  # Without updates, news and plugins from elsewhere, it talks to nobody but Prometheus.
+  grafana:
+    image: grafana/grafana:13.3.4@sha256:c6919b5b2ffb5faddc76c9080460a7048ae24b88978458248756841e510121b5
+    network_mode: host
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    # Its heap and its own program have to fit. With 416 MB it read the program from the disk again and again, and that took two and a half processors.
+    mem_limit: 576m
+    memswap_limit: 576m
+    environment:
+      GOMEMLIMIT: 300MiB
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: ${GRAFANA:-3001}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      GF_USERS_DEFAULT_THEME: system
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/sanad/dashboards/platform-health.json
+      PROMETHEUS: http://127.0.0.1:${PROMETHEUS:-9090}
+    volumes:
+      - ./grafana:/etc/grafana/provisioning:ro
+      - ${WORK:-../../lab/monitoring}/config:/etc/sanad:ro
+      - ${WORK:-../../lab/monitoring}/grafana:/var/lib/grafana
+      - ${SECRETS:-../../lab/secrets}/grafana:/run/secrets:ro
+    healthcheck:
+      <<: *healthy
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:${GRAFANA:-3001}/api/health"]

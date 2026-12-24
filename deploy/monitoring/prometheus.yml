@@ -1,0 +1,73 @@
+# What Prometheus asks, and how often. scripts/monitoring.sh puts the address of the lab's API
+# server in the place of the word API_SERVER, because kind chooses it anew for every cluster.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/etc/sanad/rules.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["127.0.0.1:9093"]}]
+
+scrape_configs:
+  # The platform's processes beside the cluster. They are listed one by one, so one that is away
+  # counts as down. If they announced themselves, it would just be missing.
+  - job_name: platform
+    static_configs:
+      - {targets: ["127.0.0.1:9181"], labels: {process: platform-api}}
+      - {targets: ["127.0.0.1:9182"], labels: {process: git-worker}}
+      - {targets: ["127.0.0.1:9183"], labels: {process: merge-service}}
+      - {targets: ["127.0.0.1:9184"], labels: {process: status-observer}}
+      - {targets: ["127.0.0.1:9185"], labels: {process: backup}}
+      - {targets: ["127.0.0.1:9186"], labels: {process: portal}}
+
+  # The replicas of the controller. Nothing outside the cluster reaches a Pod, so the API server
+  # passes the question on. The account may do that for the Pods of platform-system only.
+  - job_name: controller
+    scheme: https
+    authorization: &token {credentials_file: /run/secrets/cluster-token}
+    tls_config: &authority {ca_file: /etc/sanad/cluster-ca.crt}
+    kubernetes_sd_configs:
+      - role: pod
+        api_server: https://API_SERVER
+        authorization: *token
+        tls_config: *authority
+        namespaces: {names: [platform-system]}
+        selectors: [{role: pod, label: app.kubernetes.io/name=application-controller}]
+    relabel_configs:
+      - {source_labels: [__meta_kubernetes_pod_container_port_name], regex: metrics, action: keep}
+      - {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
+      - {source_labels: [__meta_kubernetes_pod_name], target_label: __metrics_path__, replacement: "/api/v1/namespaces/platform-system/pods/$1:8080/proxy/metrics"}
+      - {target_label: __address__, replacement: API_SERVER}
+      - {source_labels: [pod], target_label: instance}
+    metric_relabel_configs:               # of about 700 series, the ones that somebody looks at
+      - source_labels: [__name__]
+        regex: controller_runtime_reconcile_(errors_)?total|controller_runtime_reconcile_time_seconds_(bucket|count|sum)|workqueue_(depth|unfinished_work_seconds|queue_duration_seconds_(bucket|count|sum))|leader_election_master_status|process_(resident_memory_bytes|cpu_seconds_total|start_time_seconds)
+        action: keep
+
+  # What the platform cannot work without, asked from outside. The processes say that their work
+  # fails, and this says why.
+  - job_name: services
+    metrics_path: /probe
+    params: {module: [http]}
+    static_configs:
+      - {targets: ["http://127.0.0.1:8081/readyz"], labels: {service: platform-api}}      # answers only while the journal does
+      - {targets: ["http://127.0.0.1:3000/api/healthz"], labels: {service: forge}}
+      - {targets: ["http://127.0.0.1:5001/v2/"], labels: {service: registry}}
+      - {targets: ["http://127.0.0.1:8080/realms/sanad"], labels: {service: sign-in}}
+      - {targets: ["https://API_SERVER/readyz"], labels: {service: cluster, __param_module: cluster}}
+      - {targets: ["127.0.0.1:5432"], labels: {service: database, __param_module: tcp}}
+    relabel_configs: &probe
+      - {source_labels: [__address__], target_label: __param_target}
+      - {source_labels: [service], target_label: instance}
+      - {target_label: __address__, replacement: "127.0.0.1:9115"}
+
+  - job_name: monitoring
+    static_configs:
+      - {targets: ["127.0.0.1:9090"], labels: {part: prometheus}}
+      - {targets: ["127.0.0.1:9093"], labels: {part: alertmanager}}
+      - {targets: ["127.0.0.1:9115"], labels: {part: probes}}
+      - {targets: ["127.0.0.1:3001"], labels: {part: grafana}}
+    metric_relabel_configs:
+      - {source_labels: [__name__], regex: "process_resident_memory_bytes|prometheus_tsdb_head_series|prometheus_notifications_dropped_total|alertmanager_notifications_failed_total", action: keep}

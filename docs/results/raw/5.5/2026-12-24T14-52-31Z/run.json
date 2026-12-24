@@ -1,0 +1,21 @@
+{
+  "check": "5.5",
+  "purpose": "campaign",
+  "started_at": "2026-12-24T14:52:31Z",
+  "finished_at": "2026-12-24T17:05:20Z",
+  "environment": {
+    "computer": "Intel(R) Core(TM) Ultra 7 155H, 8 threads",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "memory_mb": 10955,
+    "versions_lock_sha256": "83a31382200a992abcb5d00bb2d14763d2b5202c1a0fd94b295357d5f5d8bcaa"
+  },
+  "command": "lab/venv/bin/python -B tests/m5/m5_05_recovery.py",
+  "exit_code": 0,
+  "expected": "every check passes",
+  "observed": "7 of 7 checks passed in 7965 s",
+  "skipped": [],
+  "result": "passed",
+  "lowest_available_memory_mb": 5864,
+  "files_with_secrets_removed": 0,
+  "commit_before_publication": "4e73994c6f6329ae51a3a2ca6cd446157010aba7"
+}

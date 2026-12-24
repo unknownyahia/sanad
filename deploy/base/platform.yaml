@@ -1,0 +1,120 @@
+# Platform namespace, process identities and the list of image decisions.
+# Apply once per cluster, after application-crd.yaml and before admission.yaml.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform-system
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: application-controller, namespace: platform-system}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: merge-service, namespace: platform-system}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: status-observer, namespace: platform-system}
+---
+# Which images may run. Key: the 64 hex digits of the digest. Value: approved or revoked.
+# The merge service writes it after the recovery ledger, and can rebuild it from there.
+# Revoking a digest leaves its running Pods alone and refuses every new one.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: image-decisions, namespace: platform-system}
+data: {}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: write-image-decisions, namespace: platform-system}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [image-decisions]
+    verbs: [get, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: write-image-decisions, namespace: platform-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: write-image-decisions}
+subjects:
+  - {kind: ServiceAccount, name: merge-service, namespace: platform-system}
+---
+# The observer reads it to report a revoked image on a live release.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: read-image-decisions, namespace: platform-system}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [image-decisions]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: read-image-decisions, namespace: platform-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: read-image-decisions}
+subjects:
+  - {kind: ServiceAccount, name: status-observer, namespace: platform-system}
+---
+# The controller looks after every namespace with the label sanad.internal/tenant, and
+# finds them by itself. This is its only right outside the tenants and its own namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: application-controller-find-tenants}
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: application-controller-find-tenants}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: application-controller-find-tenants}
+subjects:
+  - {kind: ServiceAccount, name: application-controller, namespace: platform-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: application-controller-leader-election, namespace: platform-system}
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: application-controller-leader-election, namespace: platform-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: application-controller-leader-election}
+subjects:
+  - {kind: ServiceAccount, name: application-controller, namespace: platform-system}
+---
+# Prometheus finds the controller's Pods and asks them through the API server, because nothing
+# outside the cluster reaches a Pod. It can do that here and in no other namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: monitoring, namespace: platform-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: monitoring, namespace: platform-system}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/proxy]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: monitoring, namespace: platform-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: monitoring}
+subjects:
+  - {kind: ServiceAccount, name: monitoring, namespace: platform-system}

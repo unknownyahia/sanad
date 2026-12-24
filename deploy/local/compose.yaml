@@ -1,0 +1,126 @@
+# The services that run beside the lab cluster: forge, database, registry and sign-in.
+# `make services` starts them after `make lab`, because they join kind's Docker network.
+#
+# On that network the containers, the kind nodes and the Pods reach a service by its
+# container name, for example http://sanad-forge:3000. On this computer it is published
+# on 127.0.0.1 only. Every container has a memory limit and may not swap, so that a
+# measurement shows what it really needs.
+name: sanad
+
+services:
+  # SQLite keeps the forge's database and repositories in one folder, so one copy of a
+  # stopped forge is a complete backup.
+  # It needs 200 MB, and 54 MB more for every push that runs at the same moment. With
+  # 512 MB, twenty pushes at once made it stand still for minutes instead of failing.
+  forge:
+    image: codeberg.org/forgejo/forgejo:15.0.14-rootless@sha256:76676e68161612c8e55fea0e85a6e7977ffd8896b997702e48b523f7a0eb4c51
+    container_name: sanad-forge
+    networks: [kind]
+    ports: ["127.0.0.1:3000:3000"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    environment:
+      FORGEJO__server__ROOT_URL: http://127.0.0.1:3000/
+      FORGEJO__server__DISABLE_SSH: "true"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__database__SQLITE_JOURNAL_MODE: WAL
+      FORGEJO__database__SQLITE_TIMEOUT: "5000"
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      # People come here to read and to approve proposals. They could otherwise take the name of
+      # a tenant that comes later, and own its repository.
+      FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      FORGEJO__admin__DISABLE_REGULAR_ORG_CREATION: "true"
+      FORGEJO__repository__MAX_CREATION_LIMIT: "0"
+      FORGEJO__repository__ALLOW_FORK_WITHOUT_MAXIMUM_LIMIT: "false"
+      FORGEJO__repository__DEFAULT_BRANCH: main
+      FORGEJO__actions__ENABLED: "false"
+      FORGEJO__picture__DISABLE_GRAVATAR: "true"
+      FORGEJO__cron_0X2E_update_checker__ENABLED: "false"
+    volumes: ["forge:/var/lib/gitea"]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:3000/api/healthz"]
+      interval: 5s
+      retries: 30
+
+  # docs/internals.md, Backup of the journal, explains the archive. It runs as your own user, because it
+  # writes into a folder of this project.
+  database:
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    container_name: sanad-database
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    networks: [kind]
+    ports: ["127.0.0.1:5432:5432"]
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      POSTGRES_DB: platform
+      POSTGRES_PASSWORD_FILE: /run/secrets/database
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      - -c
+      # docs/internals.md, Backup of the journal, explains this command. Compose needs $$ for one $.
+      - archive_command=f=/recovery/wal/%f.gz; if [ -e $$f ]; then gunzip -c $$f | cmp -s - %p; else gzip -1 -c %p >$$f.part && sync $$f.part && mv $$f.part $$f && sync /recovery/wal; fi
+      - -c
+      # An open transaction holds the audit trail back for everybody. This ends one that is forgotten.
+      - idle_in_transaction_session_timeout=60s
+    volumes:
+      - database:/var/lib/postgresql
+      - ../../lab/recovery:/recovery
+      - ../../lab/secrets/database:/run/secrets/database:ro
+    healthcheck:
+      test: [CMD, pg_isready, -q, -h, 127.0.0.1, -U, postgres, -d, platform]
+      interval: 5s
+      retries: 30
+
+  # Images are pushed to localhost:5001. registry-hosts.toml sends the kind nodes here.
+  registry:
+    image: registry:3.1.5@sha256:4462e9291b968e7103f505f94c7613450e6939a5e74809470b3984353f116e8e
+    container_name: sanad-registry
+    networks: [kind]
+    ports: ["127.0.0.1:5001:5000"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    volumes: ["registry:/var/lib/registry"]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:5000/v2/"]
+      interval: 5s
+      retries: 30
+
+  # realm.json holds the sign-in for the platform, and Keycloak reads it at the first start.
+  # Every token names the address that a browser uses, wherever the token was asked for.
+  # Without a limit Keycloak takes up to 70% of all memory.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17
+    container_name: sanad-keycloak
+    networks: [kind]
+    ports: ["127.0.0.1:8080:8080"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    command: [start-dev, --import-realm]
+    environment:
+      KC_HOSTNAME: http://127.0.0.1:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+    env_file: [../../lab/secrets/keycloak.env]
+    volumes: ["keycloak:/opt/keycloak/data", "./realm.json:/opt/keycloak/data/import/realm.json:ro"]
+    healthcheck:                                  # the image has no curl or wget
+      test:
+        - CMD-SHELL
+        - 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3 && while read -r line <&3; do case $$line in *\"UP\"*) exit 0 ;; esac; done; exit 1'
+      interval: 5s
+      retries: 60
+
+networks:
+  kind: {external: true}
+
+volumes:
+  forge:
+  database:
+  registry:
+  keycloak:

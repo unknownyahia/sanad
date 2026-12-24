@@ -1,0 +1,6 @@
+# Unix line endings everywhere, also when the folder is checked out by a Windows program.
+* text=auto eol=lf
+
+# The platform is in Go, and these tests are in Python. Without the two lines, GitHub would call it a Python project.
+tests/** linguist-detectable=false
+contracts/tests/** linguist-detectable=false

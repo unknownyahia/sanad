@@ -1,0 +1,49 @@
+{{define "top"}}
+<div class="head">
+  <div class="say">
+    <h1>{{.Title}}</h1>
+    {{- with .Data.Lead}}
+    <p class="big">{{.}}</p>
+    {{- end}}
+  </div>
+  {{- if .May "developer"}}
+  <div class="ask"><a class="button" href="{{at "tenants" .Tenant "new"}}">Request a new app</a></div>
+  {{- end}}
+</div>
+{{- if .Data.Open}}
+<section class="waiting" aria-labelledby="open">
+  <h2 id="open">Open requests</h2>
+  {{template "open" (operations . .Data.Open)}}
+</section>
+{{- end}}
+{{end}}
+
+{{define "content"}}
+{{- $tenant := .Tenant}}
+{{- with .Data}}
+<section aria-labelledby="all">
+  <h2 id="all">All apps</h2>
+  {{- if .Items}}
+  {{template "table" "Apps"}}
+  <table class="rows apps">
+    <thead><tr><th scope="col">App</th><th scope="col">Its sanad</th><th scope="col">Health</th><th scope="col">Pods available</th><th scope="col">Last seen</th></tr></thead>
+    <tbody>
+    {{- range .Items}}
+    <tr>
+      <th scope="row"><a href="{{at "tenants" $tenant "apps" .Name}}">{{.Name}}</a>{{if ne .Lifecycle "active"}} <span class="none">({{.Lifecycle}})</span>{{end}}</th>
+      <td class="end">{{template "way" (small .)}}</td>
+      <td class="whole">{{template "state" .Health.Status}}{{with .Message}}<p>{{.}}</p>{{end}}</td>
+      <td class="brief">{{template "pods" .Health}}</td>
+      <td class="brief end none">{{with .Health.Observed}}{{if .IsZero}}never{{else}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.UTC.Format "2 Jan 2006, 15:04:05"}} UTC">{{ago .}}</time>{{end}}{{end}}</td>
+    </tr>
+    {{- end}}
+    </tbody>
+  </table>
+  </div>
+  {{- else}}
+  <p class="empty">This tenant has no app yet.</p>
+  {{- end}}
+  {{template "more" .}}
+</section>
+{{- end}}
+{{end}}

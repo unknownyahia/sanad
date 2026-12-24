@@ -1,0 +1,14 @@
+{
+ "web": {
+  "requests": 146,
+  "failed": 0,
+  "slow": 0,
+  "longest_without": 1.005
+ },
+ "shop": {
+  "requests": 117,
+  "failed": 0,
+  "slow": 0,
+  "longest_without": 1.021
+ }
+}

@@ -1,0 +1,19 @@
+{{define "top"}}
+<div class="head">
+  <div class="say"><h1>{{.Title}}</h1></div>
+  <form class="line" method="get" role="search" aria-label="Operations of this tenant">
+    <div class="field"><label for="application">Only of this app</label><input type="text" id="application" name="application" value="{{.Data.Asked.Get "application"}}" autocomplete="off" spellcheck="false"></div>
+    <div class="choice"><input type="checkbox" id="open" name="open" value="true"{{if eq (.Data.Asked.Get "open") "true"}} checked{{end}}><label for="open">Only those that have not ended</label></div>
+    <button class="second">Search</button>
+  </form>
+</div>
+{{end}}
+
+{{define "content"}}
+{{- if .Data.Items}}
+{{template "operations" (operations . .Data.Items)}}
+{{- else}}
+<p class="empty">Nothing was found.</p>
+{{- end}}
+{{template "more" .Data}}
+{{end}}

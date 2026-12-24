@@ -1,0 +1,50 @@
+# Who hears of an alert, and when. scripts/monitoring.sh puts a receiver in the place of the word
+# RECEIVER: "somebody" if lab/secrets/alertmanager/receiver holds an address, or "nobody". The
+# alerts stand at http://127.0.0.1:9093 and in Grafana in both cases.
+route:
+  receiver: RECEIVER
+  group_by: [alertname, tenant]
+  group_wait: 15s          # so that things which break together come together
+  group_interval: 2m
+  repeat_interval: 4h
+  routes:
+    - {matchers: [alertname="Watchdog"], receiver: RECEIVER, group_wait: 0s, group_interval: 1m, repeat_interval: 5m}
+
+receivers:
+  - name: nobody
+  - name: somebody
+    webhook_configs:
+      - {url_file: /run/secrets/receiver, send_resolved: true}
+
+# One cause can set many alerts off. The ones that follow from it then stay quiet, because the
+# alert about the cause already says what they would say. MergeUnresolved never does: it tells
+# people to keep their hands off the forge, and no other alert says that.
+inhibit_rules:
+  - source_matchers: [alertname="ServiceAway", service="database"]
+    target_matchers: ['alertname=~"ApiFailing|WorkFails"']
+  - source_matchers: [alertname="ServiceAway", service="database"]
+    target_matchers: [alertname="ServiceAway", service="platform-api"]
+  - source_matchers: [alertname="ServiceAway", service="database"]
+    target_matchers: [alertname="FiguresMissing", figures="of the journal"]
+  - source_matchers: [alertname="ServiceAway", service="database"]
+    target_matchers: [alertname="JournalCopyLate", place="database"]
+  - source_matchers: [alertname="ServiceAway", service="cluster"]
+    target_matchers: ['alertname=~"ControllerDown|ControllerWithoutReserve|WorkFails|StatusUnknown|RecordsNotCompared"']
+  - source_matchers: ['alertname=~"ServiceAway|ControllerDown"', 'service=~"cluster|"']
+    target_matchers: [alertname="FiguresMissing", figures="of the controller"]
+  - source_matchers: ['alertname=~"ServiceAway|StandstillTooLong"', service="forge"]
+    target_matchers: ['alertname=~"WorkFails|OperationStuck"']
+  - source_matchers: [alertname="ProcessDown", process="platform-api"]
+    target_matchers: [alertname="ServiceAway", service="platform-api"]
+  - source_matchers: [alertname="ProcessDown", process="platform-api"]
+    target_matchers: [alertname="FiguresMissing", figures="of the API"]
+  - source_matchers: [alertname="ProcessDown", process="git-worker"]
+    target_matchers: [alertname="OperationStuck", 'state=~"Accepted|PreparingChange"']
+  - source_matchers: [alertname="ProcessDown", process="status-observer"]
+    target_matchers: [alertname="StatusUnknown"]
+  - source_matchers: [alertname="ProcessDown", process="status-observer"]
+    target_matchers: [alertname="FiguresMissing", figures="of the journal"]
+  - source_matchers: [alertname="ProcessDown", process="backup"]
+    target_matchers: [alertname="FiguresMissing", figures="of the copies"]
+  - source_matchers: [alertname="ProcessDown"]
+    target_matchers: [alertname="FiguresMissing", figures="of the processes"]
